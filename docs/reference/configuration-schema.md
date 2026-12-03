@@ -63,6 +63,8 @@ At least one source kind is required. See the [root manifest guide](../configura
 <container>.detach = true
 <container>.privileged = false
 <container>.gpus = false
+<container>.gpu.enabled = false  # optional gpu block, mutually exclusive with gpus
+<container>.gpu.environment = {}
 <container>.devices = []
 <container>.group_add = []
 <container>.mounts = []

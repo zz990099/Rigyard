@@ -10,7 +10,12 @@ from rigyard.cli.menu.app import MenuApp
 from rigyard.cli.menu.prompt import MenuIO
 from rigyard.containers.models import ContainerCreateResult, ContainerSpec
 from rigyard.containers.planner import ContainerRunPlanner
-from rigyard.errors import BackendUnavailableError, ContainerCreateError, ContainerPlanError
+from rigyard.errors import (
+    BackendUnavailableError,
+    ContainerCreateError,
+    ContainerPlanError,
+    SchemaValidationError,
+)
 from rigyard.execution import CommandResult
 from rigyard.parameters.sources import DynamicOption
 from rigyard.providers.docker.container_backend import DockerContainerBackend
@@ -88,6 +93,64 @@ def test_gpu_request_from_container_config(tmp_path, setting, answer, enabled):
         "--name=development",
         "ubuntu:24.04",
     )
+
+
+@pytest.mark.parametrize("answer", ["y", "n"])
+def test_gpu_block_shares_one_choice_for_flag_and_environment(tmp_path, answer):
+    config = write_config(tmp_path)
+    (tmp_path / "config/containers.yaml").write_text("""development:
+  image: ubuntu:24.04
+  environment: {DISPLAY: ":0"}
+  gpu:
+    enabled:
+      default: false
+      prompt: {mode: confirm, message: "Enable GPU?"}
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: "compute,utility,graphics,display"
+""")
+    prompts = []
+
+    def respond(prompt):
+        prompts.append(prompt)
+        return answer
+
+    plan = CreateContainerUseCase(FakeBackend()).plan(
+        "development", ResolutionRequest(config, input_fn=respond)
+    )
+    assert len(prompts) == 1
+    command = DockerContainerBackend().command(plan)
+    assert "--env=DISPLAY=:0" in command
+    capability_argument = "--env=NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display"
+    if answer == "y":
+        assert command[5:7] == ("--gpus", "all")
+        assert capability_argument in command
+    else:
+        assert "--gpus" not in command
+        assert capability_argument not in command
+
+
+def test_gpu_block_defaults_to_disabled_and_skips_host_lookup(tmp_path):
+    plan = make_plan(tmp_path, gpu={"environment": {"DRIVER_CAPS": {"env": "UNSET_CAPS"}}})
+    assert not plan.gpus
+    assert not plan.environment
+
+
+def test_enabled_gpu_rejects_conflicting_environment(tmp_path):
+    with pytest.raises(ContainerPlanError, match=r"gpu.environment conflicts.*DRIVER_CAPS"):
+        make_plan(
+            tmp_path,
+            environment={"DRIVER_CAPS": "utility"},
+            gpu={"enabled": True, "environment": {"DRIVER_CAPS": "graphics"}},
+        )
+
+
+def test_config_rejects_two_explicit_gpu_settings_even_when_false(tmp_path):
+    config = write_config(tmp_path)
+    (tmp_path / "config/containers.yaml").write_text(
+        "development: {image: ubuntu:24.04, gpus: false, gpu: {enabled: false}}"
+    )
+    with pytest.raises(SchemaValidationError, match="configure either gpus or gpu"):
+        CreateContainerUseCase(FakeBackend()).plan("development", ResolutionRequest(config))
 
 
 def test_flat_mount_syntax_normalizes_bind_volume_and_read_only(tmp_path):

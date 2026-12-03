@@ -42,7 +42,16 @@ class ContainerRunPlanner:
             if len(parts) == 3 and not re.fullmatch(r"[rwm]+", parts[2]):
                 raise ContainerPlanError("invalid device permissions")
         self._validate_workdir(spec.workdir, "workdir")
-        resolved_environment = self._environment(spec.environment, environment, "environment")
+        gpus = spec.gpu.enabled if spec.gpu is not None else spec.gpus
+        configured_environment = dict(spec.environment)
+        if spec.gpu is not None and spec.gpu.enabled:
+            duplicates = sorted(spec.environment.keys() & spec.gpu.environment.keys())
+            if duplicates:
+                raise ContainerPlanError(
+                    "gpu.environment conflicts with environment: " + ", ".join(duplicates)
+                )
+            configured_environment.update(spec.gpu.environment)
+        resolved_environment = self._environment(configured_environment, environment, "environment")
         hooks = self._hooks(spec, config_path, environment, resolved_environment)
         return ContainerRunPlan(
             name,
@@ -59,7 +68,7 @@ class ContainerRunPlanner:
             resolved_environment,
             spec.command,
             hooks,
-            gpus=spec.gpus,
+            gpus=gpus,
         )
 
     def _environment(
