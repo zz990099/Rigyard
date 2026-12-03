@@ -59,7 +59,7 @@ class ScenarioCommandGateway:
 
     def session_exists(self, session: str) -> bool:
         try:
-            result = self.runner.run(("tmux", "has-session", "-t", session), capture=True)
+            result = self.runner.run(("tmux", "has-session", "-t", f"={session}"), capture=True)
         except OSError as exc:
             raise BackendUnavailableError(f"cannot execute tmux: {exc}") from exc
         return result.returncode == 0

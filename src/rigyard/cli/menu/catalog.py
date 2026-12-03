@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from ...scenarios.records import FileRunStore
 from .model import MenuAction, MenuRegistry
 from .session import MenuSession
 
@@ -50,8 +51,11 @@ def build_default_registry(
                 "scene.menu",
                 "Scene…",
                 scene_menu,
-                enabled=lambda session: bool(session.config.scenarios),
-                disabled_reason="no scenarios configured",
+                enabled=lambda session: (
+                    bool(session.config.scenarios)
+                    or bool(FileRunStore(session.config_path).stoppable_records())
+                ),
+                disabled_reason="no configured or recorded scenarios",
             ),
             MenuAction(
                 "test.menu",

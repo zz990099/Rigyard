@@ -50,6 +50,9 @@ class FileRunStore:
         for path in sorted(self.directory.glob("*.json")):
             try:
                 record = ScenarioRunRecord.model_validate_json(path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                # A concurrent stop can remove an entry after the directory scan.
+                continue
             except (OSError, ValueError, ValidationError) as exc:
                 raise ScenarioExecutionError(f"cannot read scenario record {path}: {exc}") from exc
             identity = record.target.identity
@@ -58,6 +61,15 @@ class FileRunStore:
             if identity.config_path.resolve() == self.config_path:
                 result.append(record)
         return tuple(result)
+
+    def stoppable_records(self) -> tuple[ScenarioRunRecord, ...]:
+        boot_id = system_boot_id()
+        return tuple(
+            record
+            for record in self.records()
+            if record.state != "stopped"
+            and (not boot_id or not record.boot_id or record.boot_id == boot_id)
+        )
 
     def find(
         self,

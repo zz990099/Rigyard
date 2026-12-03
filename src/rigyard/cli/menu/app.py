@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from ...application.tasks import ExecuteTaskUseCase
 from ...application.tests import ExecuteTestUseCase
 from ...config.catalog import DefinitionCatalog
 from ...config.models import ScenarioSourceNode, SourceFileInfo
+from ...errors import RigyardError
 from ...parameters.sources import DynamicSources
 from ...providers.docker import (
     DockerExecBuildBackend,
@@ -27,6 +29,7 @@ from ...providers.docker import (
 )
 from ...providers.docker.container_backend import DockerContainerBackend
 from ...scenarios.executor import ScenarioExecutor
+from ...scenarios.records import FileRunStore, ScenarioRunRecord, select_recorded_target
 from ...scenarios.service import ScenarioService
 from ...tests.models import TestAction
 from ..branding import DEFAULT_LOGO
@@ -477,16 +480,38 @@ class MenuApp:
         )
 
     def _stop_scene(self, session: MenuSession) -> None:
-        selection = self._select_scenario(session, "Stop scene")
-        if selection is None:
+        records = FileRunStore(session.config_path).stoppable_records()
+        if not records:
+            self.io.write_note(
+                "No recorded scenes to stop. For an unrecorded scene, use rigyard scene stop.",
+                "muted",
+            )
             return
-        group, scene_name, profile_name = selection
-        plan = PlanScenarioUseCase(sources=self.sources, formatter=self.io.style.render).plan(
-            scene_name,
-            profile_name,
-            self._request(session, group.path, interactive=False),
-            operation="stop",
+        service = ScenarioService(self.scenario_executor_factory())
+        choices = [(self._scene_run_status(service, record), record) for record in records]
+        choices.sort(
+            key=lambda choice: (
+                choice[0] != "Running",
+                choice[1].target.scene_name,
+                choice[1].target.profile_name,
+            )
         )
+        counts = Counter(
+            (record.target.scene_name, record.target.profile_name) for record in records
+        )
+        labels = []
+        for status, record in choices:
+            target = record.target
+            label = f"{target.scene_name} / {target.profile_name}"
+            if counts[target.scene_name, target.profile_name] > 1 and target.identity is not None:
+                label += f" ({self._source_relative_path(session, target.identity.source_path)})"
+            owner = " · systemd" if target.owner_unit else ""
+            labels.append(f"{label} — {status} · tmux: {target.session}{owner}")
+        selected = self.io.select("Stop scene", labels, back_label="Back")
+        if selected is None:
+            return
+        record = choices[selected][1]
+        plan = select_recorded_target(record, None)
         for line in describe_scenario_target(plan):
             self.io.write_field(line)
         if not self.io.confirm(
@@ -494,9 +519,19 @@ class MenuApp:
         ):
             self.io.write_note("Scenario stop cancelled.", "muted")
             return
-        result = ScenarioService(self.scenario_executor_factory()).stop(plan)
+        result = service.stop(plan, expected_record=record)
         role = "muted" if result.detail == "not running" else "success"
         self.io.write_note(f"Scenario {result.scene_name!r}: {result.detail or 'stopped'}", role)
+
+    @staticmethod
+    def _scene_run_status(service: ScenarioService, record: ScenarioRunRecord) -> str:
+        if record.state == "failed":
+            return "Cleanup pending"
+        try:
+            detail = service.status(record.target).detail
+        except RigyardError:
+            return "Status unavailable"
+        return "Cleanup pending" if detail == "not running" else "Running"
 
     def _autostart_menu(self, session: MenuSession) -> None:
         from ...application.autostart import PlanAutostartUseCase, preflight, selected_unit

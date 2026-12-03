@@ -111,7 +111,9 @@ class ScenarioService:
             self.executor.attach(plan)
         return result
 
-    def stop(self, plan: ScenarioTarget) -> ScenarioResult:
+    def stop(
+        self, plan: ScenarioTarget, *, expected_record: ScenarioRunRecord | None = None
+    ) -> ScenarioResult:
         target = control_target(plan)
         if target.partial:
             raise ScenarioPlanError("scene stop does not support partial instance selection")
@@ -119,6 +121,7 @@ class ScenarioService:
             return self.executor.stop(plan)
         store = FileRunStore(target.identity.config_path)
         previous = store.find(target.scene_name, target.profile_name, target.identity.source_path)
+        self._check_stop_record(previous, expected_record)
         if previous is not None and previous.target.owner_unit != self.owner_unit:
             if previous.target.owner_unit is None:
                 raise ScenarioPlanError("scenario belongs to a manual run")
@@ -139,12 +142,20 @@ class ScenarioService:
             previous = store.find(
                 target.scene_name, target.profile_name, target.identity.source_path
             )
+            self._check_stop_record(previous, expected_record)
             active = select_recorded_target(previous, None) if previous is not None else target
             if active.owner_unit != self.owner_unit:
                 raise ScenarioPlanError("scenario owner changed; retry stop")
             result = self.executor.stop(active)
             store.remove(target)
         return result
+
+    @staticmethod
+    def _check_stop_record(
+        current: ScenarioRunRecord | None, expected: ScenarioRunRecord | None
+    ) -> None:
+        if expected is not None and current != expected:
+            raise ScenarioPlanError("scenario run changed; reopen Stop scene to select it again")
 
     def status(self, plan: ScenarioTarget) -> ScenarioResult:
         return self.executor.status(plan)
