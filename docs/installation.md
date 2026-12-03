@@ -34,11 +34,20 @@ rigyard --version
 
 The previous `scripts/bootstrap.sh`, `scripts/bootstrap_from_pypi.sh`, and `scripts/activate.sh`
 entry points were removed. Update automation that downloads or sources those scripts to use the
-PyPI or source installation steps above. If you choose a different Python installation for the upgrade,
-put its command directory on `PATH` and run `rigyard init -f <manifest>` from your workspace to create
-its project alias. Restart services through the usual scene commands when you want them to use
-your updated installation. If you moved Rigyard after registering a systemd scene, register the
-scene again with the new installation so its service uses the new Python executable.
+PyPI or source installation steps above.
+
+For an in-place upgrade of the legacy bootstrap installation, use its Python directly. If it was
+created without pip, the version check falls back to installing pip into that same environment.
+
+```bash
+legacy_python="${XDG_DATA_HOME:-$HOME/.local/share}/rigyard/venv/bin/python"
+"$legacy_python" -m pip --version || "$legacy_python" -m ensurepip
+"$legacy_python" -m pip install --upgrade rigyard==1.2.0
+```
+
+If you install into a different Python instead, put its command directory on `PATH` and run
+`rigyard init -f <manifest>` from your workspace to create its project alias. Re-register any
+systemd scenes with the new installation so their services use the new Python executable.
 
 ## External tools
 
