@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from pathlib import Path
 from typing import Any, TypeVar
 
 import yaml
 from pydantic import BaseModel, RootModel, ValidationError
 from yaml.constructor import ConstructorError
-from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
+from yaml.nodes import MappingNode, Node, SequenceNode
 
 from ..errors import ConfigIOError, SchemaValidationError, SourceLocation
 from ..parameters.templates import StringTemplateRenderer, TemplateContext
@@ -38,32 +38,71 @@ class UniqueKeySafeLoader(yaml.SafeLoader):
 
     def __init__(self, stream: str) -> None:
         super().__init__(stream)
-        self._checked_mappings: set[MappingNode] = set()
+        self._flattened_mappings: set[MappingNode] = set()
+        self._active_merges: set[MappingNode] = set()
 
     def flatten_mapping(self, node: MappingNode) -> None:
-        # Validate each original mapping before merge expansion mutates its keys.
-        # SafeLoader recursively calls this method for inline and aliased merge sources.
-        if node not in self._checked_mappings:
-            self._check_keys(node)
-            self._checked_mappings.add(node)
-        super().flatten_mapping(node)
+        if node in self._flattened_mappings:
+            return
+        if node in self._active_merges:
+            raise ConstructorError(None, None, "recursive YAML merge", node.start_mark)
+        self._active_merges.add(node)
 
-    def _check_keys(self, node: MappingNode) -> None:
-        seen: dict[Any, tuple[int, int]] = {}
-        for key_node, _ in node.value:
-            # A merge key is handled by SafeLoader; only explicit scalar keys are checked.
-            if not isinstance(key_node, ScalarNode) or key_node.tag == "tag:yaml.org,2002:merge":
+        merged: dict[Any, tuple[Node, Node]] = {}
+        explicit: dict[Any, tuple[Node, Node]] = {}
+        for key_node, value_node in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                sources = value_node.value if isinstance(value_node, SequenceNode) else [value_node]
+                # Earlier sources in a merge sequence override later sources.
+                for source in reversed(sources):
+                    if not isinstance(source, MappingNode):
+                        raise ConstructorError(
+                            "while constructing a mapping",
+                            node.start_mark,
+                            "expected a mapping for merging",
+                            source.start_mark,
+                        )
+                    self.flatten_mapping(source)
+                    for source_key, source_value in source.value:
+                        self._merge_entry(merged, source_key, source_value)
                 continue
-            key = self.construct_object(key_node)
-            if key in seen:
-                line, column = seen[key]
+
+            key = self._mapping_key(key_node)
+            if key in explicit:
+                first = explicit[key][0].start_mark
                 raise ConstructorError(
                     None,
                     None,
-                    f"duplicate key {key!r} (first defined at line {line}, column {column})",
+                    f"duplicate key {key!r} (first defined at line {first.line + 1}, "
+                    f"column {first.column + 1})",
                     key_node.start_mark,
                 )
-            seen[key] = (key_node.start_mark.line + 1, key_node.start_mark.column + 1)
+            explicit[key] = (key_node, value_node)
+
+        # Use constructed keys so precedence is independent of string interning.
+        # Keep one pair per key to bound expansion when anchors are reused.
+        for key_node, value_node in explicit.values():
+            self._merge_entry(merged, key_node, value_node)
+        node.value = list(merged.values())
+        self._active_merges.remove(node)
+        self._flattened_mappings.add(node)
+
+    def _merge_entry(
+        self, merged: dict[Any, tuple[Node, Node]], key_node: Node, value_node: Node
+    ) -> None:
+        key = self._mapping_key(key_node)
+        if key in merged:
+            # Preserve SafeLoader validation of values shadowed by an override.
+            self.construct_object(merged[key][1])
+        merged[key] = (key_node, value_node)
+
+    def _mapping_key(self, node: Node) -> Hashable:
+        if node.tag == "tag:yaml.org,2002:value":
+            node.tag = "tag:yaml.org,2002:str"
+        key = self.construct_object(node)
+        if not isinstance(key, Hashable):
+            raise ConstructorError(None, None, "found unhashable key", node.start_mark)
+        return key
 
 
 def _locations(node: Node, prefix: tuple[Any, ...] = ()) -> dict[tuple[Any, ...], tuple[int, int]]:
