@@ -2,14 +2,35 @@
 
 This file records notable user-facing changes. Releases use semantic versioning and group entries under Added, Changed, Fixed, and Breaking Changes.
 
-## Unreleased
+## 1.2.0 - 2026-12-03
+
+### Added
+
+- Request all GPUs when creating a container with `gpus` or `gpu.enabled`. Both accept
+  a fixed value or a confirmation prompt. The `gpu` block can also set NVIDIA driver
+  capabilities or other environment variables when GPU access is enabled.
 
 ### Changed
 
-- Simplify installation to PyPI and source commands, remove the bootstrap and activation scripts,
-  and add a README logo and a recorded terminal walkthrough.
-- Create command aliases using the running Rigyard installation's command directory without
-  requiring an activated shell environment. User installations use their user command directory.
+- **Scene → Stop scene** lists recorded runs for the current project. Select a run directly
+  to preview its cleanup targets, including failed runs and runs whose tmux session exited before cleanup.
+- Replace bootstrap installation with standard PyPI and source installation commands.
+  Refresh the README and the ROS Jazzy / Nav2 TurtleBot3 example.
+- Install command aliases beside the running Rigyard installation, including user installs,
+  without requiring shell activation.
+
+### Fixed
+
+- Preserve YAML merge precedence when anchors are reused, including on PyYAML 6.0.4.
+  Explicit keys override inherited values, and earlier entries win in merge sequences.
+- Skip GPU-only environment template expansion and host variable lookups when GPU access is disabled.
+
+### Upgrade notes
+
+- Replace calls to `scripts/bootstrap.sh`, `scripts/bootstrap_from_pypi.sh`, or
+  `scripts/activate.sh` with the standard installation workflow.
+- If you move Rigyard to a different installation, run `rigyard init -f <manifest>` again
+  to create the alias for that installation. See the [upgrade guide](docs/installation.md#upgrading-from-11).
 
 ## 1.1.0 - 2026-11-06
 

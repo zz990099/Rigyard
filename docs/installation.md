@@ -23,6 +23,23 @@ For editable installation and development checks, see the [contribution guide](.
 Verify the installation with `rigyard --version`, then follow [Getting started](getting-started.md).
 The command directory must be on `PATH` for `rigyard` and generated command aliases to be found.
 
+## Upgrading from 1.1
+
+To upgrade a PyPI installation in place, use the Python executable for your existing Rigyard installation:
+
+```bash
+python -m pip install --upgrade rigyard==1.2.0
+rigyard --version
+```
+
+The previous `scripts/bootstrap.sh`, `scripts/bootstrap_from_pypi.sh`, and `scripts/activate.sh`
+entry points were removed. Update automation that downloads or sources those scripts to use the
+PyPI or source installation steps above. If you choose a different Python installation for the upgrade,
+put its command directory on `PATH` and run `rigyard init -f <manifest>` from your workspace to create
+its project alias. Restart services through the usual scene commands when you want them to use
+your updated installation. If you moved Rigyard after registering a systemd scene, register the
+scene again with the new installation so its service uses the new Python executable.
+
 ## External tools
 
 Install these tools separately for the features you use:
