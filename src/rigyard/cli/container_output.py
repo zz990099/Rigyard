@@ -17,6 +17,7 @@ def describe_container(plan: ContainerRunPlan) -> tuple[Line, ...]:
             ("muted", "; detached: True"),
         ),
         field("Privileged", str(plan.privileged)),
+        field("Request all GPUs", str(plan.gpus)),
         line(
             ("label", "Network"),
             ": ",

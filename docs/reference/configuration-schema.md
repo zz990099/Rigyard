@@ -62,6 +62,7 @@ At least one source kind is required. See the [root manifest guide](../configura
 <container>.tty = true
 <container>.detach = true
 <container>.privileged = false
+<container>.gpus = false
 <container>.devices = []
 <container>.group_add = []
 <container>.mounts = []

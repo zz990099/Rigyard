@@ -61,6 +61,35 @@ def test_defaults_create_immutable_detached_plan(tmp_path):
         plan.image = "other"
 
 
+@pytest.mark.parametrize(
+    "setting,answer,enabled",
+    [("true", None, True), ("false", None, False), ("prompt", "y", True), ("prompt", "n", False)],
+)
+def test_gpu_request_from_container_config(tmp_path, setting, answer, enabled):
+    config = write_config(tmp_path)
+    if setting == "prompt":
+        setting = '{default: false, prompt: {mode: confirm, message: "Expose GPUs?"}}'
+    (tmp_path / "config/containers.yaml").write_text(
+        f"development:\n  image: ubuntu:24.04\n  gpus: {setting}\n"
+    )
+    answers = iter([answer] if answer is not None else [])
+    plan = CreateContainerUseCase(FakeBackend()).plan(
+        "development", ResolutionRequest(config, input_fn=lambda _: next(answers))
+    )
+    assert list(answers) == []
+    gpu_args = ("--gpus", "all") if enabled else ()
+    assert DockerContainerBackend().command(plan) == (
+        "docker",
+        "run",
+        "-i",
+        "-t",
+        "-d",
+        *gpu_args,
+        "--name=development",
+        "ubuntu:24.04",
+    )
+
+
 def test_flat_mount_syntax_normalizes_bind_volume_and_read_only(tmp_path):
     plan = make_plan(
         tmp_path,

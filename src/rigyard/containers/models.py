@@ -104,6 +104,7 @@ class ContainerTemplate(FrozenModel):
     tty: RuntimeBool = True
     detach: Literal[True] = True
     privileged: RuntimeBool = False
+    gpus: RuntimeBool = False
     devices: RuntimeList = ()
     group_add: RuntimeList = ()
     mounts: RuntimeList = ()
@@ -151,6 +152,7 @@ class ContainerSpec(FrozenModel):
     tty: bool = True
     detach: Literal[True] = True
     privileged: bool = False
+    gpus: bool = False
     devices: tuple[str, ...] = ()
     group_add: tuple[str, ...] = ()
     mounts: tuple[str, ...] = ()
@@ -206,6 +208,7 @@ class ContainerRunPlan:
     environment: tuple[tuple[str, str], ...]
     command: tuple[str, ...]
     hooks: tuple[ContainerHookPlan, ...] = ()
+    gpus: bool = False
 
 
 @dataclass(frozen=True)

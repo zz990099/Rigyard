@@ -59,6 +59,7 @@ class ContainerRunPlanner:
             resolved_environment,
             spec.command,
             hooks,
+            gpus=spec.gpus,
         )
 
     def _environment(

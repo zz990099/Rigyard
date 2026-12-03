@@ -39,6 +39,8 @@ class DockerContainerBackend:
         ):
             if enabled:
                 args.append(flag)
+        if plan.gpus:
+            args.extend(("--gpus", "all"))
         # Use --option=value so values starting with '-' cannot become flags.
         args.append(f"--name={plan.container_name}")
         args.extend(f"--device={value}" for value in plan.devices)

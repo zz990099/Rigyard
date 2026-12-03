@@ -20,6 +20,11 @@ development:
     prompt:
       mode: confirm
       message: Enable privileged mode?
+  gpus:
+    default: false
+    prompt:
+      mode: confirm
+      message: Expose all NVIDIA GPUs?
   devices: [/dev/dri]
   group_add: [video]
   network:
