@@ -36,6 +36,8 @@ from rigyard.scenarios.process import (
     process_argv,
     startup_exit_code,
 )
+from rigyard.scenarios.records import FileRunStore
+from rigyard.scenarios.service import ScenarioService
 from rigyard.workspace import initialize_workspace, resolve_config
 
 
@@ -1927,7 +1929,8 @@ def test_cli_stop_does_not_register_instance_option():
 
 
 class FakeScenarioExecutor:
-    def __init__(self) -> None:
+    def __init__(self, *, running=True) -> None:
+        self.running = running
         self.started = []
         self.stopped = []
 
@@ -1938,6 +1941,11 @@ class FakeScenarioExecutor:
     def stop(self, plan):
         self.stopped.append(plan)
         return ScenarioResult(plan.scene_name, plan.profile_name)
+
+    def status(self, plan):
+        return ScenarioResult(
+            plan.scene_name, plan.profile_name, "live session" if self.running else "not running"
+        )
 
 
 def test_menu_starts_scene_once_and_exits(tmp_path: Path):
@@ -2051,6 +2059,13 @@ def test_menu_asks_for_the_profile_when_several_are_configured(tmp_path: Path):
 def test_menu_stop_scene_stops_and_reports(tmp_path: Path):
     config = project(tmp_path, scenario_yaml())
     executor = FakeScenarioExecutor()
+    plan = PlanScenarioUseCase().plan(
+        "robot", "development", ResolutionRequest(config, interactive=False)
+    )
+    ScenarioService(executor).start(plan)
+    # Remove the last scenario definition after launch.
+    write(config, "version: 3\nmetadata: {name: demo}\nsources: {containers: containers.yaml}\n")
+    write(tmp_path / "containers.yaml", "dev: {image: ubuntu}\n")
     output = TTYBuffer()
     app = MenuApp(
         MenuIO(TTYBuffer("4\n2\n1\ny\n"), output),
@@ -2063,7 +2078,9 @@ def test_menu_stop_scene_stops_and_reports(tmp_path: Path):
     assert executor.stopped[0].scene_name == "robot"
     rendered = output.getvalue()
     assert "Stop this complete scenario and clean up its environment now?" in rendered
+    assert "robot / development — Running" in rendered
     assert "Containers: robot-dev" in rendered
+    assert not FileRunStore(config).records()
     assert "Scenario 'robot': stopped" in rendered
 
 
@@ -2086,7 +2103,11 @@ sources: {scenarios: scenarios/compose.yaml}
     development: {attach: false}
 """,
     )
-    executor = FakeScenarioExecutor()
+    executor = FakeScenarioExecutor(running=False)
+    plan = PlanScenarioUseCase().plan(
+        "compose-scene", "development", ResolutionRequest(config, interactive=False)
+    )
+    ScenarioService(executor).start(plan)
     output = TTYBuffer()
     app = MenuApp(
         MenuIO(TTYBuffer("4\n2\n1\ny\n"), output),
@@ -2098,8 +2119,65 @@ sources: {scenarios: scenarios/compose.yaml}
     assert len(executor.stopped) == 1
     assert executor.stopped[0].scene_name == "compose-scene"
     assert "Scenario 'compose-scene': stopped" in output.getvalue()
+    assert "compose-scene / development — Cleanup pending" in output.getvalue()
     assert "Compose project: menu-compose-project" in output.getvalue()
     assert "remove Compose containers and networks" in output.getvalue()
+
+
+def test_menu_stop_does_not_offer_configured_but_unstarted_scenes(tmp_path: Path):
+    config = project(tmp_path, scenario_yaml())
+    executor = FakeScenarioExecutor()
+    output = TTYBuffer()
+    app = MenuApp(MenuIO(TTYBuffer("4\n2\n"), output), scenario_executor_factory=lambda: executor)
+
+    assert app.run(config) == 0
+    assert "No recorded scenes to stop" in output.getvalue()
+    assert not executor.stopped
+
+
+def test_stop_list_disambiguates_same_scene_and_profile_by_source(tmp_path: Path):
+    config = write(
+        tmp_path / "rigyard.yaml",
+        "version: 3\nmetadata: {name: stop}\nsources: {scenarios: [a.yaml, b.yaml]}\n",
+    )
+    executor = FakeScenarioExecutor()
+    service = ScenarioService(executor)
+    for source in ("a.yaml", "b.yaml"):
+        write(tmp_path / source, scenario_yaml().replace("robot-dev", source[0] + "-dev"))
+    for source in ("a.yaml", "b.yaml"):
+        service.start(
+            PlanScenarioUseCase().plan(
+                "robot",
+                "development",
+                ResolutionRequest(config, source_path=Path(source), interactive=False),
+            )
+        )
+    output = TTYBuffer()
+    app = MenuApp(
+        MenuIO(TTYBuffer("4\n2\n0\n"), output), scenario_executor_factory=lambda: executor
+    )
+
+    assert app.run(config) == 0
+    assert "robot / development (a.yaml) — Running" in output.getvalue()
+    assert "robot / development (b.yaml) — Running" in output.getvalue()
+    assert not executor.stopped
+
+
+def test_stop_rejects_record_that_disappeared_after_selection(tmp_path: Path):
+    config = project(tmp_path, scenario_yaml())
+    executor = FakeScenarioExecutor()
+    service = ScenarioService(executor)
+    plan = PlanScenarioUseCase().plan(
+        "robot", "development", ResolutionRequest(config, interactive=False)
+    )
+    service.start(plan)
+    store = FileRunStore(config)
+    (record,) = store.records()
+    store.remove(record.target)
+
+    with pytest.raises(ScenarioPlanError, match="scenario run changed"):
+        service.stop(record.target, expected_record=record)
+    assert not executor.stopped
 
 
 def test_tmux_runner_os_error_is_actionable():

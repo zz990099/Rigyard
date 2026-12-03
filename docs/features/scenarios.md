@@ -219,9 +219,15 @@ This preserves output and supports quick command edits and retries. With `keep_a
 | `scene stop` | Interrupts tasks, waits, cleans the environment, then closes the session | Runs `docker stop`; container and data are preserved | Runs `compose down --remove-orphans`; removes project containers and networks |
 
 `scene stop` always operates on the complete scenario and rejects `--instance`.
-There is no `scene down` command or Python `down` method. The interactive Scene menu
-contains only Start scene and Stop scene, and Stop displays the actual cleanup targets
-before confirmation.
+Choose **Scene → Stop scene** to pick a run from the current project's flat list.
+Each entry shows its scene, profile and tmux session. Entries with the same scene and
+profile show their source file. Systemd-owned runs are marked in the list. Before
+confirmation, Rigyard shows the recorded cleanup targets.
+
+The list checks for a live session on the recorded tmux socket. Failed runs and
+retained records without a live session appear as **Cleanup pending**, so you can
+retry cleanup. Runs from a known previous boot are omitted. Use `rigyard scene stop`
+with a scene and profile to control a run without a current-boot record.
 
 Shutdown first sends Ctrl+C to the scene panes, waits the profile's
 `stop_grace_seconds` (default 5 seconds, range 0–30), stops the existing containers or
