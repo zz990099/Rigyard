@@ -2078,7 +2078,8 @@ def test_menu_stop_scene_stops_and_reports(tmp_path: Path):
     assert executor.stopped[0].scene_name == "robot"
     rendered = output.getvalue()
     assert "Stop this complete scenario and clean up its environment now?" in rendered
-    assert "robot / development — Running" in rendered
+    assert "1) robot / development — Running" in rendered
+    assert "2) Stop all\n0) Back" in rendered
     assert "Containers: robot-dev" in rendered
     assert not FileRunStore(config).records()
     assert "Scenario 'robot': stopped" in rendered
@@ -2132,7 +2133,90 @@ def test_menu_stop_does_not_offer_configured_but_unstarted_scenes(tmp_path: Path
 
     assert app.run(config) == 0
     assert "No recorded scenes to stop" in output.getvalue()
+    assert "Stop all" not in output.getvalue()
     assert not executor.stopped
+
+
+@pytest.mark.parametrize(
+    ("answer", "failure", "exit_code"),
+    [("", None, 0), ("n", None, 0), ("y", "backend", 4), ("y", "changed", 4)],
+)
+def test_menu_stop_all_uses_the_displayed_runs(tmp_path: Path, answer, failure, exit_code):
+    listed = ["navigation", "simulation", "sensor-test"]
+    config = project(
+        tmp_path,
+        "".join(
+            scenario_yaml().replace("robot:", f"{name}:", 1).replace("robot-dev", f"{name}-dev")
+            for name in [*listed, "unlisted"]
+        ),
+    )
+
+    class BatchExecutor(FakeScenarioExecutor):
+        def status(self, plan):
+            if plan.scene_name == "sensor-test":
+                return ScenarioResult(plan.scene_name, plan.profile_name, "not running")
+            return super().status(plan)
+
+        def stop(self, plan):
+            result = super().stop(plan)
+            if failure == "backend" and plan.scene_name == "simulation":
+                raise ScenarioExecutionError("Docker daemon unavailable")
+            return result
+
+    executor = BatchExecutor()
+    service = ScenarioService(executor)
+    use_case = PlanScenarioUseCase()
+    request = ResolutionRequest(config, interactive=False)
+    for name in reversed(listed):
+        service.start(use_case.plan(name, "development", request))
+    store = FileRunStore(config)
+
+    class BatchMenuIO(MenuIO):
+        def confirm(self, prompt, *, default=False):
+            confirmed = super().confirm(prompt, default=default)
+            if confirmed and failure == "changed":
+                previous = store.find("simulation", "development", None)
+                assert previous is not None
+                store.remove(previous.target)
+                service.start(use_case.plan("unlisted", "development", request))
+            return confirmed
+
+    output = TTYBuffer()
+    app = MenuApp(
+        BatchMenuIO(TTYBuffer(f"4\n2\n4\n{answer}\n"), output),
+        scenario_executor_factory=lambda: executor,
+    )
+    assert app.run(config) == exit_code
+
+    rendered = output.getvalue()
+    assert "1) navigation / development — Running" in rendered
+    assert "2) simulation / development — Running" in rendered
+    assert "3) sensor-test / development — Cleanup pending" in rendered
+    assert "4) Stop all\n0) Back" in rendered
+    prompt = "Stop all 3 listed scenes and clean up their environments? [Y/n]"
+    assert rendered.count(prompt) == 1
+
+    attempted = [plan.scene_name for plan in executor.stopped]
+    retained = {record.target.scene_name for record in store.records()}
+    if answer == "n":
+        assert attempted == []
+        assert retained == set(listed)
+        assert "Stop all cancelled." in rendered
+    elif failure == "changed":
+        assert attempted == ["navigation", "sensor-test"]
+        assert retained == {"unlisted"}
+        assert "simulation / development: failed — scenario run changed" in rendered
+        assert "Stop all finished: 2 stopped, 1 failed." in rendered
+    elif failure == "backend":
+        assert attempted == listed
+        assert retained == {"simulation"}
+        assert "simulation / development: failed — Docker daemon unavailable" in rendered
+        assert "sensor-test / development: stopped" in rendered
+        assert "Stop all finished: 2 stopped, 1 failed." in rendered
+    else:
+        assert attempted == listed
+        assert not retained
+        assert "Stop all finished: 3 stopped, 0 failed." in rendered
 
 
 def test_stop_list_disambiguates_same_scene_and_profile_by_source(tmp_path: Path):

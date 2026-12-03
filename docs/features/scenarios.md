@@ -229,6 +229,12 @@ retained records without a live session appear as **Cleanup pending**, so you ca
 retry cleanup. Runs from a known previous boot are omitted. Use `rigyard scene stop`
 with a scene and profile to control a run without a current-boot record.
 
+**Stop all** appears after the listed runs and before **Back**. Confirm once to
+stop those runs in menu order, including runs marked **Cleanup pending**. Press
+Enter to accept the default Yes, or enter `n` to cancel. Rigyard reports each result
+and continues after an individual failure. If any run fails to stop, the menu
+exits with code `4`.
+
 Shutdown first sends Ctrl+C to the scene panes, waits the profile's
 `stop_grace_seconds` (default 5 seconds, range 0–30), stops the existing containers or
 removes the Compose project, and finally closes the tmux session. The grace period
