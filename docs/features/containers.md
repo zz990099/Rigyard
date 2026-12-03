@@ -13,6 +13,11 @@ development:
   tty: true
   detach: true
   privileged: false
+  gpus:
+    default: false
+    prompt:
+      mode: confirm
+      message: Expose all NVIDIA GPUs?
   devices: [/dev/dri]
   group_add: [video]
   network: host
@@ -40,6 +45,7 @@ development:
 | `tty` | boolean | no | `true` | Adds `docker run -t` |
 | `detach` | boolean | no | `true` | Must currently remain `true` |
 | `privileged` | boolean | no | `false` | Enables privileged mode |
+| `gpus` | boolean | no | `false` | Adds `--gpus all` when enabled. Requires a GPU-capable Docker host. |
 | `devices` | string list | no | `[]` | `/host[:/container[:rwm]]` entries |
 | `group_add` | string list | no | `[]` | Additional container groups |
 | `mounts` | string list | no | `[]` | Bind mounts or named volumes |
