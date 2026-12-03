@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +18,7 @@ from ...application.tasks import ExecuteTaskUseCase
 from ...application.tests import ExecuteTestUseCase
 from ...config.catalog import DefinitionCatalog
 from ...config.models import ScenarioSourceNode, SourceFileInfo
-from ...errors import RigyardError
+from ...errors import RigyardError, ScenarioExecutionError
 from ...parameters.sources import DynamicSources
 from ...providers.docker import (
     DockerExecBuildBackend,
@@ -479,14 +479,14 @@ class MenuApp:
             "success",
         )
 
-    def _stop_scene(self, session: MenuSession) -> None:
+    def _stop_scene(self, session: MenuSession) -> int | None:
         records = FileRunStore(session.config_path).stoppable_records()
         if not records:
             self.io.write_note(
                 "No recorded scenes to stop. For an unrecorded scene, use rigyard scene stop.",
                 "muted",
             )
-            return
+            return None
         service = ScenarioService(self.scenario_executor_factory())
         choices = [(self._scene_run_status(service, record), record) for record in records]
         choices.sort(
@@ -500,17 +500,21 @@ class MenuApp:
             (record.target.scene_name, record.target.profile_name) for record in records
         )
         labels = []
+        runs: list[tuple[str, ScenarioRunRecord]] = []
         for status, record in choices:
             target = record.target
             label = f"{target.scene_name} / {target.profile_name}"
             if counts[target.scene_name, target.profile_name] > 1 and target.identity is not None:
                 label += f" ({self._source_relative_path(session, target.identity.source_path)})"
             owner = " · systemd" if target.owner_unit else ""
+            runs.append((label, record))
             labels.append(f"{label} — {status} · tmux: {target.session}{owner}")
-        selected = self.io.select("Stop scene", labels, back_label="Back")
+        selected = self.io.select("Stop scene", [*labels, "Stop all"], back_label="Back")
         if selected is None:
-            return
-        record = choices[selected][1]
+            return None
+        if selected == len(runs):
+            return self._stop_all_scenes(service, runs)
+        _, record = runs[selected]
         plan = select_recorded_target(record, None)
         for line in describe_scenario_target(plan):
             self.io.write_field(line)
@@ -518,10 +522,36 @@ class MenuApp:
             "Stop this complete scenario and clean up its environment now?", default=True
         ):
             self.io.write_note("Scenario stop cancelled.", "muted")
-            return
+            return None
         result = service.stop(plan, expected_record=record)
         role = "muted" if result.detail == "not running" else "success"
         self.io.write_note(f"Scenario {result.scene_name!r}: {result.detail or 'stopped'}", role)
+        return None
+
+    def _stop_all_scenes(
+        self, service: ScenarioService, runs: Sequence[tuple[str, ScenarioRunRecord]]
+    ) -> int | None:
+        if not self.io.confirm(
+            f"Stop all {len(runs)} listed scenes and clean up their environments?", default=True
+        ):
+            self.io.write_note("Stop all cancelled.", "muted")
+            return None
+
+        failed = 0
+        for label, record in runs:
+            try:
+                result = service.stop(select_recorded_target(record, None), expected_record=record)
+            except RigyardError as exc:
+                failed += 1
+                self.io.write_note(f"{label}: failed — {exc}", "error")
+            else:
+                self.io.write_note(f"{label}: {result.detail or 'stopped'}", "success")
+
+        self.io.write_note(
+            f"Stop all finished: {len(runs) - failed} stopped, {failed} failed.",
+            "error" if failed else "success",
+        )
+        return ScenarioExecutionError.exit_code if failed else 0
 
     @staticmethod
     def _scene_run_status(service: ScenarioService, record: ScenarioRunRecord) -> str:
