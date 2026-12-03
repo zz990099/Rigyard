@@ -12,7 +12,7 @@ from ..builds.models import BuildSpec
 from ..config.catalog import DefinitionCatalog
 from ..config.loader import load_config, load_values
 from ..config.models import RigyardConfig
-from ..containers.models import ContainerSpec
+from ..containers.models import ContainerGpuSpec, ContainerSpec, ContainerTemplate
 from ..errors import ResolutionError
 from ..images.models import ImageSpec
 from ..parameters.context import ResolvedContext
@@ -158,7 +158,7 @@ class ResolveParametersUseCase:
                             renderer,
                         )
                 else:
-                    materialize_as(
+                    _materialize_definition(
                         entry.value, entry.prefix, context, targets[entry.kind], renderer
                     )
         return context
@@ -248,7 +248,34 @@ def resolve_template(
         formatter=formatter,
         environment=environment,
     )
-    return materialize_as(template, prefix, context, target, renderer), context
+    return _materialize_definition(template, prefix, context, target, renderer), context
+
+
+def _materialize_definition(
+    template: BaseModel,
+    prefix: str,
+    context: ResolvedContext,
+    target: type[ModelT],
+    renderer: StringTemplateRenderer | None,
+) -> ModelT:
+    if isinstance(template, ContainerTemplate) and template.gpu is not None:
+        gpu = template.gpu
+        # Validate the resolved switch before rendering any conditional values.
+        switch = materialize_as(
+            gpu.model_copy(update={"environment": {}}),
+            f"{prefix}.gpu",
+            context,
+            ContainerGpuSpec,
+            renderer,
+        )
+        gpu = gpu.model_copy(
+            update={
+                "enabled": switch.enabled,
+                "environment": gpu.environment if switch.enabled else {},
+            }
+        )
+        template = template.model_copy(update={"gpu": gpu})
+    return materialize_as(template, prefix, context, target, renderer)
 
 
 def resolve_selected_prompts(

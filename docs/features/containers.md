@@ -82,7 +82,8 @@ An enabled request adds `--gpus all` and combines `gpu.environment` with the
 ordinary container `environment`. GPU environment values support strings and
 host environment references. A repeated variable name reports a configuration
 conflict when GPU access is enabled. A disabled request omits the flag and GPU
-environment entries. GPU requests require a Docker host configured for GPU access.
+environment entries and skips their runtime template expansion and host environment
+lookups. GPU requests require a Docker host configured for GPU access.
 
 ## Mounts
 

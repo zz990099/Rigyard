@@ -4,6 +4,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from rigyard.application.containers import CreateContainerUseCase
+from rigyard.application.parameters import ResolveParametersUseCase
 from rigyard.application.requests import ResolutionRequest
 from rigyard.cli.main import run
 from rigyard.cli.menu.app import MenuApp
@@ -14,6 +15,7 @@ from rigyard.errors import (
     BackendUnavailableError,
     ContainerCreateError,
     ContainerPlanError,
+    ResolutionError,
     SchemaValidationError,
 )
 from rigyard.execution import CommandResult
@@ -133,6 +135,43 @@ def test_gpu_block_defaults_to_disabled_and_skips_host_lookup(tmp_path):
     plan = make_plan(tmp_path, gpu={"environment": {"DRIVER_CAPS": {"env": "UNSET_CAPS"}}})
     assert not plan.gpus
     assert not plan.environment
+
+
+@pytest.mark.parametrize("operation", ["create", "resolve"])
+def test_gpu_environment_templates_depend_on_resolved_switch(tmp_path, monkeypatch, operation):
+    monkeypatch.delenv("RIGYARD_TEST_GPU_CAPABILITIES", raising=False)
+    config = write_config(tmp_path)
+    (tmp_path / "config/containers.yaml").write_text("""development:
+  image: ubuntu:24.04
+  gpu:
+    enabled:
+      default: false
+      prompt: {mode: confirm, message: "Enable GPU?"}
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: "${env:RIGYARD_TEST_GPU_CAPABILITIES}"
+""")
+    path = "containers.development.gpu.enabled"
+    disabled = ResolutionRequest(config, interactive=False)
+    enabled = ResolutionRequest(config, interactive=False, overrides={path: True})
+
+    if operation == "create":
+        use_case = CreateContainerUseCase(FakeBackend())
+        plan = use_case.plan("development", disabled)
+        assert not plan.gpus
+        assert not plan.environment
+        with pytest.raises(ResolutionError, match="missing environment variable"):
+            use_case.plan("development", enabled)
+        monkeypatch.setenv("RIGYARD_TEST_GPU_CAPABILITIES", "graphics,utility")
+        plan = use_case.plan("development", enabled)
+        assert plan.gpus
+        assert plan.environment == (("NVIDIA_DRIVER_CAPABILITIES", "graphics,utility"),)
+    else:
+        resolve = ResolveParametersUseCase()
+        assert resolve.execute(disabled)[path] is False
+        with pytest.raises(ResolutionError, match="missing environment variable"):
+            resolve.execute(enabled)
+        monkeypatch.setenv("RIGYARD_TEST_GPU_CAPABILITIES", "graphics,utility")
+        assert resolve.execute(enabled)[path] is True
 
 
 def test_enabled_gpu_rejects_conflicting_environment(tmp_path):
