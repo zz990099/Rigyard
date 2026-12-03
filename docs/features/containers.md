@@ -45,7 +45,8 @@ development:
 | `tty` | boolean | no | `true` | Adds `docker run -t` |
 | `detach` | boolean | no | `true` | Must currently remain `true` |
 | `privileged` | boolean | no | `false` | Enables privileged mode |
-| `gpus` | boolean | no | `false` | Adds `--gpus all` when enabled. Requires a GPU-capable Docker host. |
+| `gpus` | boolean | no | `false` | Adds `--gpus all` when enabled |
+| `gpu` | mapping | no | — | Controls GPU access and adds environment variables when enabled |
 | `devices` | string list | no | `[]` | `/host[:/container[:rwm]]` entries |
 | `group_add` | string list | no | `[]` | Additional container groups |
 | `mounts` | string list | no | `[]` | Bind mounts or named volumes |
@@ -57,6 +58,31 @@ development:
 | `command` | string list | no | `[]` | Container command argv |
 
 Business fields support corresponding [runtime values](../configuration/runtime-values.md), except for `description`, `detach`, and lifecycle structure names. Strings support [templates](../configuration/templates.md).
+
+## GPU access
+
+Use `gpus: true` for a fixed GPU request or use a `gpu` block to add environment
+variables when GPU access is enabled. Choose one field per container definition.
+
+```yaml
+development:
+  image: my-gazebo:harmonic
+  gpu:
+    enabled:
+      default: false
+      prompt:
+        mode: confirm
+        message: Enable NVIDIA GPU access?
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: "compute,utility,graphics,display"
+```
+
+`gpu.enabled` defaults to `false` and also accepts a fixed boolean.
+An enabled request adds `--gpus all` and combines `gpu.environment` with the
+ordinary container `environment`. GPU environment values support strings and
+host environment references. A repeated variable name reports a configuration
+conflict when GPU access is enabled. A disabled request omits the flag and GPU
+environment entries. GPU requests require a Docker host configured for GPU access.
 
 ## Mounts
 

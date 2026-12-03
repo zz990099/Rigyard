@@ -95,6 +95,26 @@ class ContainerLifecycleTemplate(FrozenModel):
         return self
 
 
+class ContainerGpuEnvironment(FrozenModel):
+    environment: Mapping[str, str | EnvironmentRef] = Field(default_factory=dict)
+
+    @field_validator("environment")
+    @classmethod
+    def valid_environment(
+        cls, values: Mapping[str, str | EnvironmentRef]
+    ) -> Mapping[str, str | EnvironmentRef]:
+        _validate_environment(values, "GPU")
+        return values
+
+
+class ContainerGpuTemplate(ContainerGpuEnvironment):
+    enabled: RuntimeBool = False
+
+
+class ContainerGpuSpec(ContainerGpuEnvironment):
+    enabled: bool = False
+
+
 class ContainerTemplate(FrozenModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     description: str | None = None
@@ -105,6 +125,7 @@ class ContainerTemplate(FrozenModel):
     detach: Literal[True] = True
     privileged: RuntimeBool = False
     gpus: RuntimeBool = False
+    gpu: ContainerGpuTemplate | None = None
     devices: RuntimeList = ()
     group_add: RuntimeList = ()
     mounts: RuntimeList = ()
@@ -114,6 +135,12 @@ class ContainerTemplate(FrozenModel):
     environment: Mapping[str, RuntimeEnvironment] = Field(default_factory=dict)
     lifecycle: ContainerLifecycleTemplate = Field(default_factory=ContainerLifecycleTemplate)
     command: RuntimeList = ()
+
+    @model_validator(mode="after")
+    def single_gpu_configuration(self) -> ContainerTemplate:
+        if {"gpus", "gpu"} <= self.model_fields_set:
+            raise ValueError("configure either gpus or gpu, not both")
+        return self
 
     @field_validator("environment")
     @classmethod
@@ -153,6 +180,7 @@ class ContainerSpec(FrozenModel):
     detach: Literal[True] = True
     privileged: bool = False
     gpus: bool = False
+    gpu: ContainerGpuSpec | None = None
     devices: tuple[str, ...] = ()
     group_add: tuple[str, ...] = ()
     mounts: tuple[str, ...] = ()
