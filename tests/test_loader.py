@@ -168,6 +168,7 @@ def test_yaml_merge_can_override_a_default(tmp_path: Path):
         "item: {<<: {x: 1, x: 2}}\n",
         "item: {<<: [{x: 1}, {y: 1, y: 2}]}\n",
         "item: {<<: {<<: {x: 1, x: 2}}}\n",
+        "item: {<<: {x: {y: 1, y: 2}}, x: 3}\n",
     ],
 )
 def test_duplicate_keys_in_merge_sources_are_rejected(tmp_path: Path, content):
@@ -175,20 +176,21 @@ def test_duplicate_keys_in_merge_sources_are_rejected(tmp_path: Path, content):
         load_values(write(tmp_path / "values.yaml", content))
 
 
-def test_merged_anchor_can_be_reused_without_false_duplicates(tmp_path: Path):
+@pytest.mark.parametrize("key", ["x", "setting"])
+def test_merged_anchor_can_be_reused_without_false_duplicates(tmp_path: Path, key: str):
     path = write(
         tmp_path / "values.yaml",
-        "item: {<<: &derived {<<: {x: 1}, x: 2}}\n"
+        f"item: {{<<: &derived {{<<: {{{key}: 1}}, {key}: 2}}}}\n"
         "alias: *derived\n"
-        "merged: {<<: *derived, x: 3}\n"
-        "sequence: {<<: [*derived, {x: 4}]}\n",
+        f"merged: {{<<: *derived, {key}: 3}}\n"
+        f"sequence: {{<<: [*derived, {{{key}: 4}}]}}\n",
     )
 
     assert load_values(path) == {
-        "item": {"x": 2},
-        "alias": {"x": 2},
-        "merged": {"x": 3},
-        "sequence": {"x": 2},
+        "item": {key: 2},
+        "alias": {key: 2},
+        "merged": {key: 3},
+        "sequence": {key: 2},
     }
 
 
