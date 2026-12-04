@@ -2,6 +2,16 @@
 
 This file records notable user-facing changes. Releases use semantic versioning and group entries under Added, Changed, Fixed, and Breaking Changes.
 
+## 1.2.1 - 2026-12-04
+
+### Added
+
+- **Scene → Stop scene → Stop all** stops the current project's listed runs in menu order,
+  including runs marked **Cleanup pending**. Press Enter at the single `[Y/n]` prompt to
+  confirm, or enter `n` to cancel.
+- Batch stop reports each result and continues after an individual failure. Rigyard prints
+  the totals and exits with code `4` if any listed run fails to stop.
+
 ## 1.2.0 - 2026-12-03
 
 ### Added
