@@ -28,7 +28,7 @@ The command directory must be on `PATH` for `rigyard` and generated command alia
 To upgrade a PyPI installation in place, use the Python executable for your existing Rigyard installation:
 
 ```bash
-python -m pip install --upgrade rigyard==1.2.0
+python -m pip install --upgrade rigyard
 rigyard --version
 ```
 
@@ -42,7 +42,7 @@ created without pip, the version check falls back to installing pip into that sa
 ```bash
 legacy_python="${XDG_DATA_HOME:-$HOME/.local/share}/rigyard/venv/bin/python"
 "$legacy_python" -m pip --version || "$legacy_python" -m ensurepip
-"$legacy_python" -m pip install --upgrade rigyard==1.2.0
+"$legacy_python" -m pip install --upgrade rigyard
 ```
 
 If you install into a different Python instead, put its command directory on `PATH` and run
