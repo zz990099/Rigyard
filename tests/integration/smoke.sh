@@ -33,6 +33,7 @@ trap cleanup EXIT
 cd -- "$project"
 "$rigyard_bin" validate
 "$rigyard_bin" image build smoke --non-interactive
+python3 "$project_template/../image_proxy.py" "$rigyard_bin"
 "$rigyard_bin" container create smoke --non-interactive
 docker exec rigyard-ci-smoke test -f /tmp/rigyard-hook-verified
 

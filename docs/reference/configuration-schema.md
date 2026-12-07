@@ -44,13 +44,21 @@ At least one source kind is required. See the [root manifest guide](../configura
 <image>.context = .
 <image>.tag
 <image>.tag_alias
+<image>.network
+<image>.build_proxy.enabled = true
+<image>.build_proxy.network = host
+<image>.build_proxy.build_args
+<image>.build_proxy.only_layers = null
 <image>.build_args
 <image>.layers[].name
 <image>.layers[].dockerfile
+<image>.layers[].network
 <image>.layers[].build_args
 ```
 
 `base`, `tag`, and at least one layer are required. See [Image fields](../features/images.md#fields).
+If configured, `build_proxy` requires `build_args`. Its optional `only_layers` accepts a nonempty
+list of distinct names from the image's layers. Omitting it or using `null` selects every layer.
 
 ## Container source
 
