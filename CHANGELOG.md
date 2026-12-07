@@ -2,6 +2,16 @@
 
 This file records notable user-facing changes. Releases use semantic versioning and group entries under Added, Changed, Fixed, and Breaking Changes.
 
+## 1.3.0 - 2026-12-07
+
+### Added
+
+- **Proxy for selected image build layers.** Set `build_proxy.only_layers` to a list of layer
+  names. The existing proxy switch enables the proxy arguments and build network together for
+  the selected layers. Omit the field to keep applying an enabled proxy to every layer.
+  See the [image build guide](docs/features/images.md#optional-host-build-proxy) and
+  [#23](https://github.com/zz990099/Rigyard/pull/23).
+
 ## 1.2.1 - 2026-12-04
 
 ### Added
