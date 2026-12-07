@@ -93,10 +93,19 @@ def test_image_menu_executes_once_and_exits(tmp_path: Path):
       message: Select base
       options: [ubuntu:22.04, ubuntu:24.04]
   tag: example/development:latest
-  layers: [{name: system, dockerfile: system.Dockerfile}]
+  build_proxy:
+    enabled:
+      default: false
+      prompt: {mode: confirm, message: "Use the proxy?"}
+    only_layers: [app]
+    build_args: {http_proxy: "http://127.0.0.1:7897"}
+  layers:
+    - {name: system, dockerfile: system.Dockerfile}
+    - {name: app, dockerfile: app.Dockerfile}
 """,
     )
     write(tmp_path / "system.Dockerfile", "RUN echo system\n")
+    write(tmp_path / "app.Dockerfile", "RUN echo app\n")
 
     class FakeBackend:
         def __init__(self):
@@ -111,9 +120,14 @@ def test_image_menu_executes_once_and_exits(tmp_path: Path):
 
     backend = FakeBackend()
     output = TTYBuffer()
-    app = MenuApp(MenuIO(TTYBuffer("1\n1\n2\ny\n"), output), backend_factory=lambda: backend)
+    app = MenuApp(MenuIO(TTYBuffer("1\n1\n2\ny\ny\n"), output), backend_factory=lambda: backend)
     assert app.run(config) == 0
-    assert backend.steps[0].base_image == "ubuntu:24.04"
+    system, application = backend.steps
+    assert system.base_image == "ubuntu:24.04"
+    assert system.network is None
+    assert application.network == "host"
+    assert application.build_args == {"http_proxy": "http://127.0.0.1:7897"}
+    assert output.getvalue().count("Use the proxy?") == 1
     assert output.getvalue().count("Configuration:") == 1
 
 

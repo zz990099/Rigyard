@@ -50,19 +50,24 @@ class ImageBuildPlanner:
 
         steps: list[ImageBuildStep] = []
         previous = base
+        proxy = spec.build_proxy
         for index, layer in enumerate(spec.layers, start=1):
             layer_path = _resolve_path(project_dir, layer.dockerfile)
             fragment = _read_fragment(layer_path, image_name, layer.name)
             sources = {**spec.build_args, **layer.build_args}
             network = layer.network if layer.network is not None else spec.network
-            if spec.build_proxy is not None and spec.build_proxy.enabled:
+            if (
+                proxy is not None
+                and proxy.enabled
+                and (proxy.only_layers is None or layer.name in proxy.only_layers)
+            ):
                 network = _apply_build_proxy(
                     image_name,
                     layer.name,
                     network,
                     sources,
-                    spec.build_proxy.network,
-                    spec.build_proxy.build_args,
+                    proxy.network,
+                    proxy.build_args,
                 )
             build_args = {
                 name: str(value).lower() if isinstance(value, bool) else str(value)

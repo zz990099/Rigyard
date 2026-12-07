@@ -5,6 +5,14 @@ development:
   base: ubuntu:24.04
   context: ${PROJECT_ROOT}
   tag: rigyard-example/robot-development:jazzy
+  # Set enabled to true to use the local HTTP proxy for the ROS layer.
+  build_proxy:
+    enabled: false
+    only_layers: [ros]
+    network: host
+    build_args:
+      http_proxy: http://127.0.0.1:7897
+      https_proxy: http://127.0.0.1:7897
   layers:
     - name: common
       dockerfile: images/layers/common.dockerfile

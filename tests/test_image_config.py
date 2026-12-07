@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from rigyard.config.loader import load_config
 from rigyard.config.models import ImageDefinitions
+from rigyard.images.models import ImageSpec, ImageTemplate
 from rigyard.parameters.models import PromptValue
 
 
@@ -32,6 +33,7 @@ sources: {images: config/images.yaml}
     enabled:
       default: true
       prompt: {mode: confirm, message: "Use host proxy?"}
+    only_layers: [system]
     build_args:
       http_proxy: http://127.0.0.1:7897
       https_proxy: http://127.0.0.1:7897
@@ -49,6 +51,7 @@ sources: {images: config/images.yaml}
     assert image.network == "host"
     assert image.build_proxy is not None
     assert isinstance(image.build_proxy.enabled, PromptValue)
+    assert image.build_proxy.only_layers == ("system",)
     assert isinstance(image.build_args["MODE"], PromptValue)
 
 
@@ -101,6 +104,31 @@ sources: {images: config/images.yaml}
 def test_invalid_image_templates_are_rejected(image):
     with pytest.raises(ValidationError):
         ImageDefinitions.model_validate({"test": image})
+
+
+@pytest.mark.parametrize("model", [ImageTemplate, ImageSpec])
+@pytest.mark.parametrize(
+    ("only_layers", "error"),
+    [
+        ([], "at least 1 item"),
+        (["system", "system"], r"build_proxy.only_layers contains duplicate layer\(s\): system"),
+        (["System"], r"build_proxy.only_layers contains unknown layer\(s\): System"),
+    ],
+)
+def test_build_proxy_rejects_invalid_layer_selection_even_when_disabled(model, only_layers, error):
+    with pytest.raises(ValidationError, match=error):
+        model.model_validate(
+            {
+                "base": "ubuntu",
+                "tag": "example:test",
+                "layers": [{"name": "system", "dockerfile": "system.Dockerfile"}],
+                "build_proxy": {
+                    "enabled": False,
+                    "only_layers": only_layers,
+                    "build_args": {"http_proxy": "http://127.0.0.1:7897"},
+                },
+            }
+        )
 
 
 def test_invalid_image_name_is_rejected():

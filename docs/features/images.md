@@ -38,6 +38,7 @@ development:
 | `build_proxy.enabled` | boolean | no | `true` | Whether the proxy group is applied |
 | `build_proxy.network` | `default` or `host` | no | `host` | Network used while the proxy is enabled |
 | `build_proxy.build_args` | proxy scalar mapping | yes | — | Proxy arguments applied while enabled |
+| `build_proxy.only_layers` | layer name list or `null` | no | all layers | Apply the enabled proxy group only to these layers |
 | `build_args` | scalar mapping | no | `{}` | Build arguments applied to every layer |
 | `layers` | list | yes | — | At least one uniquely named layer |
 | `layers[].name` | string | yes | — | Layer name |
@@ -45,7 +46,7 @@ development:
 | `layers[].network` | `default`, `none`, or `host` | no | Image value | Per-layer network override |
 | `layers[].build_args` | scalar mapping | no | `{}` | Build arguments added or overridden for this layer |
 
-Except for `description` and layer names, business values accept corresponding [runtime values](../configuration/runtime-values.md). Strings and paths support [templates](../configuration/templates.md). Build argument names must match `[A-Za-z_][A-Za-z0-9_]*`; values may be strings, integers, floats, or booleans.
+Except for `description`, layer names, and `build_proxy.only_layers`, business values accept corresponding [runtime values](../configuration/runtime-values.md). Strings and paths support [templates](../configuration/templates.md). Build argument names must match `[A-Za-z_][A-Za-z0-9_]*`; values may be strings, integers, floats, or booleans.
 
 ## Build rules
 
@@ -76,8 +77,8 @@ Relative `context` and `dockerfile` paths are based on the root manifest directo
 
 ## Optional host build proxy
 
-Use `build_proxy` when one interactive decision must enable or disable the build network and all
-proxy arguments together:
+Use `build_proxy` to enable or disable a build network and its proxy arguments together.
+Set `only_layers` when only some Dockerfile fragments need the proxy.
 
 ```yaml
 development:
@@ -88,7 +89,8 @@ development:
       default: true
       prompt:
         mode: confirm
-        message: Use the host proxy for this build?
+      message: Use the host proxy for the application layer?
+    only_layers: [application]
     network: host
     build_args:
       http_proxy: http://127.0.0.1:7897
@@ -97,9 +99,11 @@ development:
   layers:
     - name: system
       dockerfile: docker/system.Dockerfile
+    - name: application
+      dockerfile: docker/application.Dockerfile
 ```
 
-When enabled, every layer receives the equivalent of:
+With this configuration, the enabled proxy gives the `application` build the equivalent of:
 
 ```bash
 docker build \
@@ -110,15 +114,24 @@ docker build \
   ...
 ```
 
-When disabled, Rigyard omits both `--network` and all arguments from `build_proxy`. Ordinary
-`network` and `build_args` remain independent features. An enabled proxy rejects conflicting image
-or layer networks and proxy arguments instead of silently choosing one value.
+The `system` layer uses its ordinary network and build arguments. Omit `only_layers` or set it to
+`null` to apply an enabled proxy to every layer. A list must be nonempty and contain distinct,
+literal layer names. Names are case-sensitive, must match entries in `layers`, and are validated even when
+the proxy is disabled. The list does not change build order.
+
+When disabled, all layers use their ordinary network and build arguments. On selected layers,
+an enabled proxy rejects a conflicting effective network or proxy argument.
+
+For direct access from unselected layers, keep proxy settings out of their ordinary build
+arguments, Dockerfile fragments, and package-manager settings. Docker can also inject proxy build
+arguments from the Docker client's `config.json`, independently of the Rigyard configuration.
+See [Docker client proxy configuration](https://docs.docker.com/engine/cli/proxy/#build-with-a-proxy-configuration).
 
 Proxy argument names are case-insensitive and limited to `HTTP_PROXY`, `HTTPS_PROXY`, `FTP_PROXY`,
 `NO_PROXY`, and `ALL_PROXY` or their lowercase forms. Docker makes these predefined arguments
-available during builds without requiring matching `ARG` instructions. Do not copy them into image
-`ENV` instructions. The proxy group affects build steps only; pulling base images still depends on
-the Docker daemon's own proxy configuration.
+available during builds without requiring matching `ARG` instructions. Keep these values out of
+image `ENV` instructions. Pulling base images uses the Docker daemon or builder's proxy
+configuration.
 
 ## Intermediate tags and aliases
 

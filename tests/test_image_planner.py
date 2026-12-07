@@ -57,7 +57,8 @@ def test_network_inherits_from_image_and_can_be_overridden_per_layer(tmp_path: P
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_build_proxy_is_applied_atomically_to_every_layer(tmp_path: Path, enabled: bool):
+@pytest.mark.parametrize("only_layers", [None, ["system"]])
+def test_build_proxy_is_applied_atomically_to_selected_layers(tmp_path: Path, enabled, only_layers):
     config = make_project(tmp_path)
     spec = ImageSpec.model_validate(
         {
@@ -65,6 +66,7 @@ def test_build_proxy_is_applied_atomically_to_every_layer(tmp_path: Path, enable
             "tag": "example/development:latest",
             "build_proxy": {
                 "enabled": enabled,
+                "only_layers": only_layers,
                 "network": "host",
                 "build_args": {
                     "http_proxy": "http://127.0.0.1:7897",
@@ -79,13 +81,14 @@ def test_build_proxy_is_applied_atomically_to_every_layer(tmp_path: Path, enable
     )
     steps = ImageBuildPlanner().create_plan("development", spec, config).steps
     for step in steps:
-        assert step.network == ("host" if enabled else None)
+        use_proxy = enabled and (only_layers is None or step.layer_name in only_layers)
+        assert step.network == ("host" if use_proxy else None)
         assert dict(step.build_args) == (
             {
                 "http_proxy": "http://127.0.0.1:7897",
                 "https_proxy": "http://127.0.0.1:7897",
             }
-            if enabled
+            if use_proxy
             else {}
         )
 
@@ -105,6 +108,7 @@ def test_enabled_build_proxy_rejects_conflicting_options(tmp_path: Path, overrid
         "tag": "example/development:latest",
         "build_proxy": {
             "enabled": True,
+            "only_layers": ["system"],
             "network": "host",
             "build_args": {"http_proxy": "http://127.0.0.1:7897"},
         },
@@ -113,6 +117,35 @@ def test_enabled_build_proxy_rejects_conflicting_options(tmp_path: Path, overrid
     }
     with pytest.raises(ImagePlanError, match="conflict"):
         ImageBuildPlanner().create_plan("development", ImageSpec.model_validate(data), config)
+
+
+def test_unselected_layer_preserves_its_network_and_build_args(tmp_path: Path):
+    config = make_project(tmp_path)
+    spec = ImageSpec.model_validate(
+        {
+            "base": "ubuntu",
+            "tag": "example:test",
+            "build_args": {"MODE": "release"},
+            "build_proxy": {
+                "only_layers": ["app"],
+                "build_args": {"http_proxy": "http://127.0.0.1:7897"},
+            },
+            "layers": [
+                {
+                    "name": "system",
+                    "dockerfile": "system.Dockerfile",
+                    "network": "none",
+                    "build_args": {"HTTP_PROXY": "http://ordinary:8080", "MODE": "debug"},
+                },
+                {"name": "app", "dockerfile": "app.Dockerfile"},
+            ],
+        }
+    )
+    system, app = ImageBuildPlanner().create_plan("development", spec, config).steps
+    assert system.network == "none"
+    assert system.build_args == {"HTTP_PROXY": "http://ordinary:8080", "MODE": "debug"}
+    assert app.network == "host"
+    assert app.build_args == {"http_proxy": "http://127.0.0.1:7897", "MODE": "release"}
 
 
 @pytest.mark.parametrize(

@@ -1,8 +1,12 @@
 import io
 from pathlib import Path
 
+import pytest
+
 from rigyard.cli.main import run
+from rigyard.execution import CommandResult
 from rigyard.images.models import BuildStepResult
+from rigyard.providers.docker.image_backend import DockerImageBackend
 
 
 def write(path: Path, text: str) -> Path:
@@ -150,6 +154,59 @@ def test_image_build_resolves_only_selected_image(tmp_path: Path, monkeypatch, c
     assert backend.steps[0].base_image == "ubuntu:22.04"
     assert backend.steps[0].context == tmp_path
     assert "Built example/development:latest" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_image_build_passes_proxy_flags_only_to_selected_layer(tmp_path, monkeypatch, enabled):
+    config = config_file(tmp_path)
+    write(tmp_path / "system.Dockerfile", "RUN echo ok\n")
+    layers = "\n".join(
+        f"    - {{name: layer{index}, dockerfile: system.Dockerfile}}" for index in range(5)
+    )
+    write(
+        tmp_path / "config/images.yaml",
+        """development:
+  base: ubuntu:22.04
+  tag: example/development:latest
+  build_proxy:
+    enabled:
+      default: true
+      prompt: {mode: confirm, message: "Use the proxy?"}
+    only_layers: [layer4]
+    build_args: {http_proxy: "http://127.0.0.1:7897", https_proxy: "http://127.0.0.1:7897"}
+  layers:
+"""
+        + layers,
+    )
+    builds = []
+
+    class RecordingRunner:
+        def run(self, command, **_kwargs):
+            if command[:2] == ("docker", "build"):
+                builds.append(command)
+            return CommandResult(0)
+
+    backend = DockerImageBackend(RecordingRunner())
+    monkeypatch.setattr("rigyard.cli.commands.images.DockerImageBackend", lambda: backend)
+    args = ["--config", str(config), "image", "build", "development"]
+    if not enabled:
+        args += ["--non-interactive", "--set", "images.development.build_proxy.enabled=false"]
+    output = io.StringIO()
+    assert run(args, stdin=io.StringIO("y\n"), stdout=output) == 0
+    assert output.getvalue().count("Use the proxy?") == int(enabled)
+    assert len(builds) == 5
+    for command in builds[:4] if enabled else builds:
+        assert "--network" not in command
+        assert "--build-arg" not in command
+    if enabled:
+        assert builds[4][6:-1] == (
+            "--network",
+            "host",
+            "--build-arg",
+            "http_proxy=http://127.0.0.1:7897",
+            "--build-arg",
+            "https_proxy=http://127.0.0.1:7897",
+        )
 
 
 def test_image_build_source_disambiguates_duplicate_names(tmp_path: Path, monkeypatch, capsys):
