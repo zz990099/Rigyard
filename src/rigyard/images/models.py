@@ -47,11 +47,23 @@ def _validate_proxy_build_args(values: Mapping[str, Any]) -> None:
         )
 
 
+def _validate_proxy_layer_names(only_layers: tuple[str, ...], layer_names: set[str]) -> None:
+    duplicates = sorted({name for name in only_layers if only_layers.count(name) > 1})
+    if duplicates:
+        raise ValueError(
+            f"build_proxy.only_layers contains duplicate layer(s): {', '.join(duplicates)}"
+        )
+    unknown = sorted(set(only_layers) - layer_names)
+    if unknown:
+        raise ValueError(f"build_proxy.only_layers contains unknown layer(s): {', '.join(unknown)}")
+
+
 class ImageBuildProxyTemplate(FrozenModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     enabled: PromptValue | bool = True
     network: RuntimeProxyNetworkMode = "host"
     build_args: Mapping[str, RuntimeScalar] = Field(min_length=1)
+    only_layers: tuple[str, ...] | None = Field(default=None, min_length=1)
 
     @field_validator("build_args")
     @classmethod
@@ -100,11 +112,13 @@ class ImageTemplate(FrozenModel):
         return value
 
     @model_validator(mode="after")
-    def unique_layer_names(self) -> ImageTemplate:
+    def validate_layer_names(self) -> ImageTemplate:
         names = [layer.name for layer in self.layers]
         duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
             raise ValueError(f"duplicate layer name(s): {', '.join(duplicates)}")
+        if self.build_proxy is not None and self.build_proxy.only_layers is not None:
+            _validate_proxy_layer_names(self.build_proxy.only_layers, set(names))
         return self
 
 
@@ -121,6 +135,7 @@ class ImageBuildProxySpec(FrozenModel):
     enabled: bool = True
     network: ProxyNetworkMode = "host"
     build_args: Mapping[str, Scalar] = Field(min_length=1)
+    only_layers: tuple[str, ...] | None = Field(default=None, min_length=1)
 
     @field_validator("build_args")
     @classmethod
@@ -140,6 +155,14 @@ class ImageSpec(FrozenModel):
     build_proxy: ImageBuildProxySpec | None = None
     layers: tuple[ImageLayerSpec, ...] = Field(min_length=1)
     build_args: Mapping[str, Scalar] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_proxy_layer_names(self) -> ImageSpec:
+        if self.build_proxy is not None and self.build_proxy.only_layers is not None:
+            _validate_proxy_layer_names(
+                self.build_proxy.only_layers, {layer.name for layer in self.layers}
+            )
+        return self
 
 
 @dataclass(frozen=True)
