@@ -9,11 +9,13 @@ fail() {
 }
 
 probe() {
-    for tool in flock setsid id stat readlink sed tr grep mkdir mv rm sleep; do
+    for tool in flock setsid id stat readlink sed grep mkdir mv rm sleep; do
         command -v "$tool" >/dev/null 2>&1 || fail "required container command is missing: $tool"
     done
-    [ -r /proc/sys/kernel/random/boot_id ] && [ -r /proc/self/stat ] ||
-        fail "the container needs a readable Linux /proc"
+    [ -r /proc/sys/kernel/random/boot_id ] && [ -r /proc/self/stat ] &&
+        [ -r /proc/uptime ] || fail "the container needs a readable Linux /proc"
+    printf 'rigyard\000' | grep -z -F -x 'rigyard' >/dev/null ||
+        fail "the container needs grep with -z support"
     [ -w /tmp ] && [ -x /tmp ] || fail "the container user needs a writable /tmp"
     setsid /bin/sh -c ':' || fail "setsid cannot create a container process session"
 }
@@ -26,13 +28,14 @@ private_directory() {
 
 # Linux stat fields 3, 6 and 22. Strip the command first, since it may
 # contain whitespace and parentheses. The remaining fields are numeric or a state.
-proc_fields() (
-    { IFS= read -r entry <"/proc/$1/stat"; } 2>/dev/null || return 1
+proc_fields() {
+    { IFS= read -r proc_entry <"/proc/$1/stat"; } 2>/dev/null || return 1
     set -f
-    set -- ${entry##*) }
+    set -- ${proc_entry##*) }
+    set +f
     [ "$#" -ge 20 ] || return 1
-    printf '%s %s %s\n' "$1" "$4" "${20}"
-)
+    proc_state=$1 proc_session=$4 proc_start=${20}
+}
 
 read_record() {
     old_attempt=
@@ -48,27 +51,35 @@ EOF
 
 members() (
     [ -n "$old_attempt" ] && [ "$old_namespace" = "$namespace" ] || return 0
-    leader=$(proc_fields "$old_session") || leader=
-    # Linux reserves an active session ID. If the leader's PID has been
-    # reused, match only the inherited attempt identifier.
+    # A reused session leader PID must not select a different session.
     session_valid=true
-    case $leader in
-        '') ;;
-        *" $old_start") ;;
-        *) session_valid=false ;;
-    esac
+    if proc_fields "$old_session" && [ "$proc_start" != "$old_start" ]; then
+        session_valid=false
+    fi
 
-    for process in /proc/[0-9]*; do
-        pid=${process##*/}
-        fields=$(proc_fields "$pid") || continue
-        # shellcheck disable=SC2086 # Split fields from proc_fields.
-        set -- $fields
-        case $1 in Z|X) continue ;; esac
-        if { [ "$session_valid" = true ] && [ "$2" = "$old_session" ]; } ||
-            { tr '\n\000' '\001\n' <"$process/environ"; } 2>/dev/null |
-                grep -Fqx "RIGYARD_SUPERVISOR_ATTEMPT=$old_attempt"
-        then
-            printf '%s:%s\n' "$pid" "$3"
+    # Find detached descendants with one scan. Process environments are
+    # NUL-delimited, so a newline in an unrelated value cannot imitate a tag.
+    tagged=$(grep -Fzxl -- "RIGYARD_SUPERVISOR_ATTEMPT=$old_attempt" \
+        /proc/[0-9]*/environ 2>/dev/null || :)
+    if [ "$session_valid" = true ]; then
+        for process in /proc/[0-9]*; do
+            pid=${process##*/}
+            proc_fields "$pid" || continue
+            case $proc_state in Z|X) continue ;; esac
+            if [ "$proc_session" = "$old_session" ]; then
+                printf '%s:%s\n' "$pid" "$proc_start"
+            fi
+        done
+    fi
+    # shellcheck disable=SC2086 # grep returns safe /proc/<pid>/environ names.
+    set -- $tagged
+    for environment do
+        pid=${environment%/environ}
+        pid=${pid##*/}
+        proc_fields "$pid" || continue
+        case $proc_state in Z|X) continue ;; esac
+        if [ "$session_valid" = false ] || [ "$proc_session" != "$old_session" ]; then
+            printf '%s:%s\n' "$pid" "$proc_start"
         fi
     done
 )
@@ -80,39 +91,45 @@ signal_members() (
     for member do
         pid=${member%:*}
         start=${member#*:}
-        before=$(proc_fields "$pid") || continue
-        case $before in
-            *" $start")
-                if ! kill -s "$signum" "$pid" 2>/dev/null; then
-                    after=$(proc_fields "$pid") || continue
-                    case $after in
-                        Z*|X*) ;;
-                        *" $start") fail "cannot signal container PID $pid" ;;
-                    esac
-                fi
-                ;;
-        esac
+        proc_fields "$pid" && [ "$proc_start" = "$start" ] || continue
+        if ! kill -s "$signum" "$pid" 2>/dev/null; then
+            proc_fields "$pid" && [ "$proc_start" = "$start" ] || continue
+            case $proc_state in
+                Z|X) ;;
+                *) fail "cannot signal container PID $pid" ;;
+            esac
+        fi
     done
 )
+
+read_monotonic_time() {
+    IFS=' ' read -r uptime idle </proc/uptime
+    # Prefix the hundredths so shell arithmetic never treats them as octal.
+    now=$((${uptime%.*} * 100 + 1${uptime#*.} - 100))
+}
 
 drain() {
     remaining=$(members)
     signal_members "$1" "$remaining"
-    ticks=$((10 * $2))
-    while [ "$ticks" -gt 0 ]; do
+    read_monotonic_time
+    deadline=$((now + 100 * $2))
+    while [ "$now" -lt "$deadline" ]; do
         [ -n "$(members)" ] || return 0
-        sleep 0.1
-        ticks=$((ticks - 1))
+        read_monotonic_time
+        if [ "$now" -lt "$deadline" ]; then
+            sleep 0.1
+            read_monotonic_time
+        fi
     done
-    ticks=20
-    while [ "$ticks" -gt 0 ]; do
+    deadline=$((now + 200))
+    while :; do
         remaining=$(members)
         [ -n "$remaining" ] || return 0
+        read_monotonic_time
+        [ "$now" -lt "$deadline" ] || fail "previous process group is still alive"
         signal_members KILL "$remaining"
         sleep 0.1
-        ticks=$((ticks - 1))
     done
-    [ -z "$(members)" ] || fail "previous process group is still alive"
 }
 
 run_job() {
@@ -140,8 +157,7 @@ run_job() {
         exec 9>&-
         export RIGYARD_SUPERVISOR_ATTEMPT="$attempt"
         exec "$@"
-    ' rigyard-register "$state" "$attempt" "$namespace" "$@"
-
+    ' rigyard-register "$state" "$attempt" "$namespace" "$@" || return "$?"
 }
 
 action=$1

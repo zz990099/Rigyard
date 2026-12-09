@@ -393,6 +393,11 @@ def test_shell_worker_cancellation_and_exit_code(shell_worker):
 
 
 def test_shell_worker_int_reaches_workload_and_new_session_child(tmp_path, shell_worker):
+    grep = Path(shutil.which("grep"))
+    real_grep = grep.resolve()
+    grep.unlink()
+    grep.write_text(f"#!/bin/sh\nsleep 0.4\nexec '{real_grep}' \"$@\"\n")
+    grep.chmod(0o700)
     ready, stopped, detached = (tmp_path / name for name in ("ready", "stopped", "detached"))
     program = (
         """trap 'echo signalled >"$2"; exit 42' INT; """

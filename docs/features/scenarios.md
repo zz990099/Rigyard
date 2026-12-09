@@ -195,7 +195,7 @@ interpreter: [/bin/bash, -eo, pipefail]
 ## Headless execution with Supervisor
 
 Install `supervisord` on the host. The container launcher runs with `/bin/sh` and
-standard Linux utilities, including `flock` and `setsid` from `util-linux`.
+standard Linux utilities, including `flock`, `setsid`, and `grep` with NUL-delimited input support.
 The selected container user needs a writable `/tmp` and readable process information
 in `/proc`. Rigyard checks these requirements before launching the scene programs.
 
