@@ -21,6 +21,7 @@ from .models import (
 from .ports import ComposeRuntime, ContainerRuntime, SessionRuntime
 from .process import (
     container_session_argv,
+    docker_exec_argv,
     host_shell_argv,
     keep_alive_argv,
     process_argv,
@@ -307,33 +308,16 @@ class ScenarioExecutor:
             raise ScenarioExecutionError(f"tmux pane for group {group.name!r} is not running")
         return instance, group, panes[group.name]
 
-    def _docker_exec(
-        self,
-        plan: ScenarioPlan,
-        instance: ScenarioInstancePlan,
-        group: ScenarioGroupPlan,
-        *,
-        argv: tuple[str, ...] | None = None,
-    ) -> tuple[str, ...]:
-        docker = ["docker", "exec", "-it"]
-        if group.user is not None:
-            docker.append(f"--user={group.user}")
-        if group.workdir is not None:
-            docker.append(f"--workdir={group.workdir}")
-        docker.extend(f"--env={key}={value}" for key, value in group.environment)
-        docker.append(self.containers.target(instance))
-        docker.extend(process_argv(group) if argv is None else argv)
-        return tuple(docker)
-
     def _pane_command(
         self,
         plan: ScenarioPlan,
         instance: ScenarioInstancePlan,
         group: ScenarioGroupPlan,
     ) -> tuple[str, ...]:
+        container = self.containers.target(instance)
         if not plan.keep_alive:
-            return self._docker_exec(plan, instance, group)
-        primary = self._docker_exec(plan, instance, group, argv=container_session_argv(group))
+            return docker_exec_argv(container, group, process_argv(group), terminal=True)
+        primary = docker_exec_argv(container, group, container_session_argv(group), terminal=True)
         return keep_alive_argv(primary, group.name, host_shell_argv(self.environment))
 
     def _wait_for_next(

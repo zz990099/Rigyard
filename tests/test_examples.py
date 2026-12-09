@@ -86,6 +86,7 @@ def test_robot_workflow_paths_and_targets_agree_outside_project_directory(robot_
         ["container", "create", "development", "--dry-run", "--non-interactive"],
         ["build", "development", "--dry-run", "--non-interactive"],
         ["scene", "start", "nav2-tb3", "--dry-run", "--non-interactive"],
+        ["scene", "start", "nav2-tb3-supervised", "--dry-run", "--non-interactive"],
     ],
 )
 def test_robot_documented_previews_do_not_need_docker(robot_sandbox, command):

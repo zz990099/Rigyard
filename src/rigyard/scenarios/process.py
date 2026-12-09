@@ -27,6 +27,24 @@ def process_argv(group: ScenarioGroup) -> tuple[str, ...]:
     return (*group.interpreter, "-c", program)
 
 
+def docker_exec_argv(
+    container: str,
+    group: ScenarioGroupPlan,
+    argv: tuple[str, ...],
+    *,
+    terminal: bool = False,
+) -> tuple[str, ...]:
+    command = ["docker", "exec"]
+    if terminal:
+        command.append("-it")
+    if group.user is not None:
+        command.append(f"--user={group.user}")
+    if group.workdir is not None:
+        command.append(f"--workdir={group.workdir}")
+    command.extend(f"--env={key}={value}" for key, value in group.environment)
+    return (*command, container, *argv)
+
+
 def container_session_argv(group: ScenarioGroup) -> tuple[str, ...]:
     """Run one group and stay in a shell that already sourced the group setup.
 

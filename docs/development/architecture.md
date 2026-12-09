@@ -26,7 +26,7 @@ flowchart TD
 - `parameters`: PromptValues, explicit value sources, dynamic candidates, and string templates.
 - `images`, `containers`, `builds`, `tests`, and `tasks`: strict specs, planners, and backend protocols. Image/container services coordinate multi-step execution; build/test/task use cases call their backends directly.
 - `container_commands`: shared fields and execution planning for build, test, and task commands; each domain retains its own script and result semantics.
-- `scenarios`: strict specs, planner, scenario orchestration, dedicated tmux and Docker/Compose lifecycle backends, and a command gateway that normalizes process failures.
+- `scenarios`: strict specs, planner, scenario orchestration, dedicated tmux, Supervisor, and Docker/Compose lifecycle backends, and a command gateway that normalizes process failures.
 - `application`: resource selection, value resolution, and plan coordination.
 - `cli`: direct commands and the one-shot interactive menu.
 - `providers`: adapters for Docker and other external systems.
@@ -49,7 +49,13 @@ Business modules materialize parameters, normalize paths, and validate constrain
 
 ## Scenario boundary
 
-tmux is the only scenario process entry point: scenarios map to sessions, instances to windows, and groups to panes. `ScenarioExecutor` owns startup and shutdown orchestration, while `TmuxSessionBackend` encapsulates session, window, and pane commands and dedicated lifecycle backends manage existing Docker containers and Compose projects. Compose mode uses a stable project name to manage development containers. Compose handles development container lifecycle only; scenarios are not production deployment orchestration.
+A profile picks the host scenario executor. `ScenarioService` dispatches by the executor
+recorded in the start or control plan. `ScenarioExecutor` and `TmuxSessionBackend`
+manage sessions, windows, and panes. `SupervisorExecutor` manages a private host daemon
+with one process group per instance and one program per scene group. Both reuse Docker
+and Compose lifecycle backends and the same container process argument builder. The
+Supervisor launcher tracks foreground attempts in the container for stop and retry.
+Compose handles the container environment for either executor.
 
 ## Container scripts
 

@@ -508,7 +508,7 @@ class MenuApp:
                 label += f" ({self._source_relative_path(session, target.identity.source_path)})"
             owner = " · systemd" if target.owner_unit else ""
             runs.append((label, record))
-            labels.append(f"{label} — {status} · tmux: {target.session}{owner}")
+            labels.append(f"{label} — {status} · {target.executor}: {target.session}{owner}")
         selected = self.io.select("Stop scene", [*labels, "Stop all"], back_label="Back")
         if selected is None:
             return None
@@ -583,7 +583,10 @@ class MenuApp:
                 scene,
                 profile,
                 request,
-                isolated_socket=self.io.confirm("Use an isolated tmux socket?", default=False),
+                isolated_socket=(
+                    group.definitions[scene].profiles[profile].executor == "tmux"
+                    and self.io.confirm("Use an isolated tmux socket?", default=False)
+                ),
             )
             for line in describe_scenario(planned.scenario):
                 self.io.write_field(line)

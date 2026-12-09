@@ -343,6 +343,7 @@ class PlanScenarioUseCase:
             config.metadata.name,
             partial=bool(instances),
             source_path=match.source_path,
+            workspace_root=project.workspace_root,
         )
 
     def _plan_control(
@@ -371,12 +372,12 @@ class PlanScenarioUseCase:
         profile_template = scenario.profiles[profile_name]
         needs_stop_grace = operation == "stop"
         control_profile = ScenarioProfileTemplate(
+            executor=profile_template.executor,
+            supervisor=profile_template.supervisor,
             session=profile_template.session,
             attach=False,
             stop_grace_seconds=(profile_template.stop_grace_seconds if needs_stop_grace else 0),
             restart_container="never",
-            mouse=False,
-            keep_alive=False,
         )
         selected = collect_prompts(control_profile, profile_prefix)
         if control_compose is not None:
@@ -467,6 +468,7 @@ class PlanScenarioUseCase:
             project.config.metadata.name,
             partial=bool(instances),
             source_path=source_path,
+            workspace_root=project.workspace_root,
             containers=containers,
         )
 

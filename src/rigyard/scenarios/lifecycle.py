@@ -124,6 +124,7 @@ class ComposeLifecycleBackend:
                 "up",
                 "-d",
                 "--wait",
+                *(("--no-recreate",) if plan.executor == "supervisor" and plan.partial else ()),
                 "--wait-timeout",
                 str(plan.compose.wait_timeout_seconds),
                 *services,

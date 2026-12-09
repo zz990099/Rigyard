@@ -81,6 +81,8 @@ class PlanAutostartUseCase:
         plan = self.planner.plan(scene, profile, replace(request, project=project), answers=answers)
         assert plan.identity is not None
         unit = unit_name(plan.identity)
+        if isolated_socket and plan.executor != "tmux":
+            raise ScenarioPlanError("--isolated-socket applies to tmux profiles")
         # Capture only connection/runtime essentials and referenced template variables.
         match = find_definition(
             project.config, "scenarios", scene, request.source_path, project.config_path
@@ -136,6 +138,8 @@ class PlanAutostartUseCase:
         )
         if isolated_socket:
             start += ("--isolated-socket",)
+        if plan.executor == "supervisor":
+            start += ("--registered-executor", plan.executor)
         for path, answer in sorted(answers.items()):
             start += ("--set", f"{path}={json.dumps(answer, ensure_ascii=False)}")
         stop = (*base, "scene", "autostart", "_stop", "--unit", unit)
@@ -189,9 +193,14 @@ class PlanAutostartUseCase:
 
 
 def preflight(plan: AutostartPlan, manager: SystemdManager) -> None:
-    for program in ("systemctl", "systemd-analyze", "docker", "tmux"):
+    executor = "tmux" if plan.scenario.executor == "tmux" else "supervisord"
+    for program in ("systemctl", "systemd-analyze", "docker", executor):
         if shutil.which(program) is None:
             raise ScenarioPlanError(f"autostart requires {program} on the host")
+    if plan.scenario.executor == "supervisor":
+        from ..scenarios.supervisor import SupervisorExecutor
+
+        SupervisorExecutor().preflight(plan.scenario)
     manager.commands.checked(("docker", "info"), "Docker is unavailable for this user")
     endpoint = os.environ.get("DOCKER_HOST")
     if not endpoint:
@@ -209,9 +218,9 @@ def preflight(plan: AutostartPlan, manager: SystemdManager) -> None:
                 f"container {instance.container!r} does not exist",
             )
     else:
-        from ..scenarios.executor import ScenarioExecutor
+        from ..scenarios.lifecycle import ComposeLifecycleBackend
 
-        ScenarioExecutor().compose.preflight(plan.scenario)
+        ComposeLifecycleBackend(manager.commands, os.environ).preflight(plan.scenario)
 
 
 def autostart_status(unit: str, manager: SystemdManager) -> str:
@@ -226,6 +235,8 @@ def autostart_status(unit: str, manager: SystemdManager) -> str:
         if record.target.owner_unit != unit:
             continue
         lines.append(f"Recorded state: {record.state}")
+        if record.state == "stopped":
+            break
         lines.append(ScenarioService().status(record.target).detail)
         if record.target.compose:
             argv = (*ComposeLifecycleBackend._base(record.target), "ps", "--all")

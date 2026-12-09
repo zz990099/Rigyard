@@ -1,12 +1,13 @@
 # Scenarios
 
-Scenarios start development and debugging processes in Docker containers. Rigyard uses tmux as the only scenario process entry point; supervisord and production deployment orchestration are outside this feature. Containers may already exist or be created from a referenced Docker Compose file.
+Scenarios run groups of commands in existing Docker containers or Compose services. A
+profile selects `tmux` for interactive debugging or `supervisor` for headless execution.
 
-| Level | Meaning | tmux mapping |
-| --- | --- | --- |
-| Scenario | One debugging launch unit | Session |
-| Instance | One software system in one container | Window |
-| Group | One debugging process inside the container | Pane |
+| Level | Meaning | tmux | Supervisor |
+| --- | --- | --- | --- |
+| Scenario and profile | One launch unit | Session | Private host `supervisord` |
+| Instance | One system in one container | Window | Process group |
+| Group | One foreground command in the container | Pane | Program |
 
 ## Existing-container mode
 
@@ -126,12 +127,12 @@ Dry-run output shows Compose environment names, not values.
 | `startup` | mapping | no | Parallel | Startup policy between group panes |
 | `groups` | mapping | yes | — | At least one group |
 
-Instance names become tmux window names and must match `[A-Za-z0-9][A-Za-z0-9_-]*`. Dots and colons conflict with tmux target syntax and are rejected during planning.
+Instance names must match `[A-Za-z0-9][A-Za-z0-9_-]*`. Dots and colons conflict with tmux target syntax and are rejected during planning.
 
 ## Startup ordering
 
-`startup` controls how sibling tmux objects are submitted. At scenario level it applies to
-instance windows; at instance level it applies to group panes:
+`startup` controls how sibling launches are submitted. At scenario level it applies to
+instances. At instance level it applies to the groups within each instance.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | ---: | --- | --- |
@@ -143,8 +144,8 @@ order without an intentional wait, so the processes run concurrently. In `sequen
 waits `interval_seconds` after successfully submitting one item and before submitting the next;
 there is no wait after the final item.
 
-For an instance with sequential panes, Rigyard submits every group with its configured pane
-interval. After the final pane is submitted, the scenario-level window interval begins. A
+For a sequential instance, Rigyard submits its groups at the configured interval. After
+the last group is submitted, the scenario-level instance interval begins. A
 successful submission does not mean that the process is ready. Use this fixed-delay policy to
 stagger launches, not as a readiness or health check.
 
@@ -174,9 +175,11 @@ interpreter: [/bin/bash, -eo, pipefail]
 
 | Field | Type | Required | Default | Description |
 | --- | --- | ---: | --- | --- |
+| `executor` | `tmux` or `supervisor` | no | `tmux` | Host process executor |
+| `supervisor` | mapping | no | Executor defaults | Supervisor settings |
 | `session` | string | no | Stable generated value | tmux session name |
 | `attach` | boolean | no | `true` | Attach after startup |
-| `stop_grace_seconds` | integer | no | `5` | Wait 0 through 30 seconds after Ctrl+C |
+| `stop_grace_seconds` | integer | no | `5` | Wait 0 through 30 seconds after signaling the process |
 | `restart_container` | enum | no | `always` | Existing-container lifecycle policy |
 | `mouse` | boolean | no | `true` | Enable tmux mouse support |
 | `keep_alive` | boolean | no | `true` | Leave interactive shells after group exit |
@@ -189,11 +192,62 @@ interpreter: [/bin/bash, -eo, pipefail]
 | `if_not_running` | Leave a running container unchanged or start a stopped one |
 | `never` | Do not change lifecycle; require the container to be running |
 
+## Headless execution with Supervisor
+
+Install `supervisord` on the host. The container launcher runs with `/bin/sh` and
+standard Linux utilities, including `flock` and `setsid` from `util-linux`.
+The selected container user needs a writable `/tmp` and readable process information
+in `/proc`. Rigyard checks these requirements before launching the scene programs.
+
+```yaml
+profiles:
+  deployment:
+    executor: supervisor
+    stop_grace_seconds: 5
+    supervisor:
+      start_retries: 2
+      autorestart: unexpected
+      exit_codes: [0]
+      stop_signal: INT
+```
+
+| `supervisor` field | Default | Behavior |
+| --- | --- | --- |
+| `log_dir` | `${WORKSPACE_ROOT}/rigyard_logs` | Host log root. Relative overrides resolve against the workspace root. |
+| `log_max_bytes` | `20971520` | Size per output file before rotation. Set to `0` for an unlimited size. |
+| `log_backups` | `3` | Number of rotated files retained per log |
+| `redirect_stderr` | `true` | Combine stderr into stdout. Set to `false` for separate files. |
+| `start_secs` | `1` | Seconds the program must stay alive to enter `RUNNING`. Use `0` for a short command. |
+| `start_retries` | `0` | Additional attempts to reach `RUNNING` |
+| `autorestart` | `false` | `true` restarts on any exit and `unexpected` restarts on an exit outside `exit_codes` |
+| `exit_codes` | `[0]` | Expected exit codes, each between 0 and 255 |
+| `stop_signal` | `TERM` | Signal sent to the container workload on stop. Supported values are `TERM`, `INT`, `HUP`, `QUIT`, `USR1`, `USR2`, and `KILL`. |
+
+Add a `supervisor` mapping to a group to override individual process settings.
+Log location and rotation are profile settings. Use YAML booleans for `true` and
+`false`. Runtime exits can repeat indefinitely when autorestart is enabled.
+Startup retries apply only until a program reaches `RUNNING`. Rigyard tracks each
+foreground attempt inside the container and refuses another start while processes
+from the previous attempt are still detectable. Keep workloads in the foreground
+and retain the inherited environment for children that create a new session.
+
+```bash
+rigyard scene start robot-system deployment --non-interactive
+rigyard scene status robot-system deployment
+rigyard scene logs robot-system deployment --instance robot1 --group drivers --follow
+rigyard scene stop robot-system deployment
+```
+
+Logs remain readable after stop under
+`rigyard_logs/<scene>/<profile>-<id>/<instance>/<group>/stdout.log`, plus `stderr.log`
+when streams are separated. The scene's `supervisord.log` is next to the instance
+directories. Supervisor profiles use `scene logs --follow` for live output.
+
 ## Resolution and selection
 
 Profiles, instance/group enablement, and instance targets resolve first. Process fields resolve only for enabled groups in selected instances. Runtime-capable fields accept [runtime values](../configuration/runtime-values.md), and strings support [templates](../configuration/templates.md).
 
-By default, start selects all enabled instances. Repeat `--instance NAME` to start specific windows; status, attach, and logs also support instance selection:
+By default, start selects all enabled instances. Repeat `--instance NAME` to start specific instances; status, attach, and logs also support instance selection:
 
 ```bash
 rigyard scene start robot-system development --instance robot1
@@ -213,10 +267,10 @@ This preserves output and supports quick command edits and retries. With `keep_a
 
 ## Lifecycle boundaries
 
-| Command | tmux | Existing container | Compose containers |
-| --- | --- | --- | --- |
-| `scene start` | Replaces the complete session, or selected windows for `--instance` | Applies restart policy | Full start runs `down --remove-orphans`, then `up -d --wait`; partial start only runs `up` |
-| `scene stop` | Interrupts tasks, waits, cleans the environment, then closes the session | Runs `docker stop`; container and data are preserved | Runs `compose down --remove-orphans`; removes project containers and networks |
+| Command | tmux | Supervisor | Existing container | Compose containers |
+| --- | --- | --- | --- | --- |
+| `scene start` | Replaces the complete session, or selected windows for `--instance` | Replaces the complete daemon or selected process groups | Applies restart policy | Full start runs `down --remove-orphans`, then `up -d --wait`; partial start only runs `up` |
+| `scene stop` | Interrupts tasks, waits, cleans the environment, then closes the session | Stops programs and the private daemon, then cleans the container environment | Runs `docker stop`; container and data are preserved | Runs `compose down --remove-orphans`; removes project containers and networks |
 
 `scene stop` always operates on the complete scenario and rejects `--instance`.
 Choose **Scene → Stop scene** to pick a run from the current project's flat list.

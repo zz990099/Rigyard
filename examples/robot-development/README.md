@@ -92,3 +92,7 @@ robot scene start nav2-tb3
 The printed command directory must be writable and on `PATH`. Use `--no-alias` to
 bind without an alias, or `--alias NAME` to choose another name. Remove the alias
 with `rigyard alias remove`.
+
+The `nav2-tb3-supervised` example uses the same container and launch command with
+the Supervisor executor. Preview it with `rigyard scene start nav2-tb3-supervised
+--dry-run --non-interactive`. The default logs are under `rigyard_logs/`.
