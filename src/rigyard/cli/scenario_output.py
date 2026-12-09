@@ -12,9 +12,10 @@ def describe_scenario_target(plan: ScenarioTarget) -> tuple[Line, ...]:
     lines = [
         field("Scenario", plan.scene_name),
         field("Profile", plan.profile_name),
-        field("tmux session", plan.session),
+        field("Executor", plan.executor),
+        field("tmux session" if plan.executor == "tmux" else "Supervisor scene", plan.session),
         field("Instances", ", ".join(instance.name for instance in plan.instances)),
-        field("Grace after Ctrl+C", f"{plan.stop_grace_seconds}s"),
+        field("Stop grace period", f"{plan.stop_grace_seconds}s"),
     ]
     if plan.compose is not None:
         lines.extend(
@@ -40,21 +41,35 @@ def describe_scenario_target(plan: ScenarioTarget) -> tuple[Line, ...]:
 
 
 def describe_scenario(plan: ScenarioPlan) -> tuple[Line, ...]:
+    tmux = plan.executor == "tmux"
     lines: list[Line] = [
         field("Scenario", plan.scene_name),
         field("Profile", plan.profile_name),
         field(
             "Runtime",
-            "tmux in "
+            plan.executor
+            + " in "
             + ("Compose-managed containers" if plan.compose is not None else "existing containers"),
         ),
         field("Instances", ", ".join(instance.name for instance in plan.instances)),
-        field("tmux session", plan.session),
-        field("Attach after start", str(plan.attach)),
-        field("Mouse mode", "on" if plan.mouse else "off"),
-        field("Keep pane alive", str(plan.keep_alive)),
-        field("Window startup", _startup_label(plan.startup, "windows")),
     ]
+    if tmux:
+        lines.extend(
+            (
+                field("tmux session", plan.session),
+                field("Attach after start", str(plan.attach)),
+                field("Mouse mode", "on" if plan.mouse else "off"),
+                field("Keep pane alive", str(plan.keep_alive)),
+                field("Window startup", _startup_label(plan.startup, "windows")),
+            )
+        )
+    elif plan.supervisor_logs is not None:
+        lines.extend(
+            (
+                field("Log directory", str(plan.supervisor_logs.directory)),
+                field("Instance startup", _startup_label(plan.startup, "instances")),
+            )
+        )
     if plan.compose is None:
         lines.append(field("Container restart", plan.restart_container))
     else:
@@ -80,7 +95,7 @@ def describe_scenario(plan: ScenarioPlan) -> tuple[Line, ...]:
     for instance in plan.instances:
         lines.append(
             line(
-                ("label", f"Window {instance.name}"),
+                ("label", f"{'Window' if tmux else 'Instance'} {instance.name}"),
                 ": ",
                 ("muted", "service=" if plan.compose is not None else "container="),
                 (
@@ -93,10 +108,20 @@ def describe_scenario(plan: ScenarioPlan) -> tuple[Line, ...]:
         )
         lines.append(
             field(
-                f"Pane startup {instance.name}",
-                _startup_label(instance.startup, "panes"),
+                f"{'Pane' if tmux else 'Group'} startup {instance.name}",
+                _startup_label(instance.startup, "panes" if tmux else "groups"),
             )
         )
+        if not tmux:
+            for group in instance.groups:
+                policy = group.supervisor
+                lines.append(
+                    field(
+                        f"{instance.name}/{group.name}",
+                        f"autorestart={str(policy.autorestart).lower()}, "
+                        f"start_retries={policy.start_retries}, start_secs={policy.start_secs}s",
+                    )
+                )
     return tuple(lines)
 
 

@@ -2,7 +2,7 @@ description: Nav2 TurtleBot3 simulation
 
 nav2-tb3:
   description: Start the standard Nav2 TB3 simulation with Gazebo and RViz
-  instances:
+  instances: &nav2_instances
     robot:
       container:
         default: rigyard_robot_dev_${env:USER}
@@ -23,3 +23,15 @@ nav2-tb3:
     default:
       restart_container: if_not_running
       attach: true
+
+nav2-tb3-supervised:
+  description: Run the Nav2 TB3 simulation commands with Supervisor
+  instances: *nav2_instances
+  profiles:
+    default:
+      executor: supervisor
+      restart_container: if_not_running
+      supervisor:
+        start_retries: 2
+        autorestart: unexpected
+        stop_signal: INT

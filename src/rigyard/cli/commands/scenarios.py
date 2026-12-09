@@ -41,7 +41,7 @@ def register_scenario_commands(commands: Any) -> None:
     attach = _operation(
         actions, "attach", "attach to a running tmux scenario", instance_mode="single"
     )
-    attach.add_argument("--group", help="select the initial tmux pane (group)")
+    attach.add_argument("--group", help="select a process group")
     attach.set_defaults(handler=_attach)
 
     logs = _operation(actions, "logs", "show scenario logs", instance_mode="single")

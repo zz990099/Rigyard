@@ -25,6 +25,57 @@ RuntimePath = PromptValue | Path
 RestartPolicy = Literal["always", "if_not_running", "never"]
 StartupMode = Literal["parallel", "sequential"]
 RuntimeStartupMode = PromptValue | StartupMode
+ScenarioExecutorName = Literal["tmux", "supervisor"]
+SupervisorAutorestart = StrictBool | Literal["unexpected"]
+SupervisorStopSignal = Literal["TERM", "INT", "HUP", "QUIT", "USR1", "USR2", "KILL"]
+
+
+class SupervisorProgramOverrides(FrozenModel):
+    """Fields omitted by a group inherit the selected profile's program policy."""
+
+    redirect_stderr: StrictBool | None = None
+    start_secs: int | None = Field(default=None, ge=0)
+    start_retries: int | None = Field(default=None, ge=0)
+    autorestart: SupervisorAutorestart | None = None
+    exit_codes: tuple[int, ...] | None = Field(default=None, min_length=1)
+    stop_signal: SupervisorStopSignal | None = None
+
+    @field_validator("exit_codes")
+    @classmethod
+    def valid_exit_codes(cls, value: tuple[int, ...] | None) -> tuple[int, ...] | None:
+        if value is not None and any(code < 0 or code > 255 for code in value):
+            raise ValueError("exit_codes must be between 0 and 255")
+        return value
+
+
+class SupervisorProfileOptions(SupervisorProgramOverrides):
+    log_max_bytes: int = Field(default=20 * 1024 * 1024, ge=0)
+    log_backups: int = Field(default=3, ge=0)
+
+
+class SupervisorProfileTemplate(SupervisorProfileOptions):
+    log_dir: RuntimePath | None = None
+
+
+class SupervisorProfileSpec(SupervisorProfileOptions):
+    log_dir: Path | None = None
+
+
+@dataclass(frozen=True)
+class SupervisorProgramPlan:
+    redirect_stderr: bool = True
+    start_secs: int = 1
+    start_retries: int = 0
+    autorestart: SupervisorAutorestart = False
+    exit_codes: tuple[int, ...] = (0,)
+    stop_signal: SupervisorStopSignal = "TERM"
+
+
+@dataclass(frozen=True)
+class SupervisorLogPlan:
+    directory: Path
+    max_bytes: int = 20 * 1024 * 1024
+    backups: int = 3
 
 
 def _validate_process_source(
@@ -58,6 +109,7 @@ class ScenarioGroupTemplate(FrozenModel):
     user: RuntimeText | None = None
     workdir: RuntimeText | None = None
     environment: Mapping[str, RuntimeText] = Field(default_factory=dict)
+    supervisor: SupervisorProgramOverrides | None = None
 
     @field_validator("interpreter")
     @classmethod
@@ -88,7 +140,7 @@ class ScenarioGroupTemplate(FrozenModel):
 
 
 class ScenarioStartupTemplate(FrozenModel):
-    """Ordered launch policy for sibling tmux objects."""
+    """Ordered launch policy for sibling instances or groups."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -97,7 +149,7 @@ class ScenarioStartupTemplate(FrozenModel):
 
 
 class ScenarioInstanceTemplate(FrozenModel):
-    """One software system: one container or Compose service, one tmux window, several panes."""
+    """One software system in one container or Compose service."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -126,12 +178,25 @@ class ScenarioInstanceTemplate(FrozenModel):
 class ScenarioProfileTemplate(FrozenModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    executor: ScenarioExecutorName = "tmux"
+    supervisor: SupervisorProfileTemplate | None = None
     session: RuntimeText | None = None
     attach: RuntimeBool = True
     stop_grace_seconds: RuntimeInteger = 5
     restart_container: RestartPolicy = "always"
     mouse: bool = True
     keep_alive: bool = True
+
+    @model_validator(mode="after")
+    def executor_options(self) -> ScenarioProfileTemplate:
+        if self.executor == "tmux" and self.supervisor is not None:
+            raise ValueError("supervisor options require executor: supervisor")
+        if self.executor == "supervisor":
+            if self.session is not None or {"mouse", "keep_alive"} & self.model_fields_set:
+                raise ValueError("session, mouse and keep_alive are tmux profile options")
+            if "attach" in self.model_fields_set and self.attach is not False:
+                raise ValueError("Supervisor logs are available through scene logs --follow")
+        return self
 
 
 class ScenarioComposeTemplate(FrozenModel):
@@ -205,6 +270,7 @@ class ScenarioGroupSpec(FrozenModel):
     user: str | None = None
     workdir: str | None = None
     environment: Mapping[str, str] = Field(default_factory=dict)
+    supervisor: SupervisorProgramOverrides | None = None
 
     @field_validator("script")
     @classmethod
@@ -261,6 +327,8 @@ class ScenarioInstanceSpec(FrozenModel):
 class ScenarioProfileSpec(FrozenModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    executor: ScenarioExecutorName = "tmux"
+    supervisor: SupervisorProfileSpec | None = None
     session: str | None = None
     attach: bool = True
     stop_grace_seconds: int = Field(default=5, ge=0, le=30)
@@ -288,6 +356,7 @@ class ScenarioGroupPlan:
     environment: tuple[tuple[str, str], ...]
     command: tuple[str, ...] | None = None
     setup: tuple[str, ...] = ()
+    supervisor: SupervisorProgramPlan = SupervisorProgramPlan()
 
 
 @dataclass(frozen=True)
@@ -330,6 +399,8 @@ class ScenarioPlan:
     identity: ScenarioIdentity | None = None
     tmux_socket: str | None = None
     owner_unit: str | None = None
+    executor: ScenarioExecutorName = "tmux"
+    supervisor_logs: SupervisorLogPlan | None = None
 
 
 @dataclass(frozen=True)
@@ -365,6 +436,8 @@ class ScenarioControlPlan:
     identity: ScenarioIdentity | None = None
     tmux_socket: str | None = None
     owner_unit: str | None = None
+    executor: ScenarioExecutorName = "tmux"
+    supervisor_logs: SupervisorLogPlan | None = None
 
     @classmethod
     def from_start(cls, plan: ScenarioPlan) -> ScenarioControlPlan:
@@ -386,6 +459,8 @@ class ScenarioControlPlan:
             plan.identity,
             plan.tmux_socket,
             plan.owner_unit,
+            plan.executor,
+            plan.supervisor_logs,
         )
 
 

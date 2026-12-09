@@ -68,7 +68,7 @@ Scenario actions:
 | `logs` | `--instance NAME`, `--group GROUP`, `--follow` |
 
 `--instance` is repeatable for start and status; attach and logs select one instance.
-`scene stop` stops existing containers or removes the Compose project, then closes tmux.
+`scene stop` stops the selected executor and cleans up its existing containers or Compose project.
 `scene down` has been removed. Use `rigyard COMMAND --help` for the exact parser surface.
 
 ## Workspace initialization

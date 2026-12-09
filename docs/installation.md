@@ -58,7 +58,8 @@ Install these tools separately for the features you use:
 | Images, containers, builds, tests, and tasks | Docker CLI and an accessible Docker daemon | Tools required by project scripts |
 | Compose scenarios | Docker Compose v2 (`docker compose`) | Tools required by scenario commands |
 | tmux scenarios | tmux and Docker CLI | An interactive shell |
+| Supervisor scenarios | supervisord and Docker CLI | `/bin/sh`, `util-linux`, standard Linux utilities, and writable `/tmp` |
 | Scene autostart | Linux with systemd and local Docker | Tools required by scenario commands |
 
 Rigyard validates the dependencies needed by each operation at runtime. Configuration validation
-and supported `--dry-run` plan previews do not require Docker or tmux.
+and supported `--dry-run` plan previews do not require Docker, tmux, or Supervisor.

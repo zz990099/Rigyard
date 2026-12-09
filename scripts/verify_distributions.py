@@ -9,6 +9,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+SUPERVISOR_WORKER = "rigyard/scenarios/supervisor_container.sh"
+
 
 def verify(directory: Path, tag: str | None = None) -> str:
     wheels = list(directory.glob("rigyard-*.whl"))
@@ -27,6 +29,8 @@ def verify(directory: Path, tag: str | None = None) -> str:
             raise ValueError("wheel name or version is invalid")
         if "rigyard/cli/main.py" not in names or "rigyard/version.py" not in names:
             raise ValueError("wheel is missing the CLI or version module")
+        if SUPERVISOR_WORKER not in names:
+            raise ValueError(f"wheel is missing {SUPERVISOR_WORKER}")
         entry_points = [name for name in names if name.endswith(".dist-info/entry_points.txt")]
         if len(entry_points) != 1 or b"rigyard = rigyard.cli.main:main" not in archive.read(
             entry_points[0]
@@ -36,7 +40,13 @@ def verify(directory: Path, tag: str | None = None) -> str:
     with tarfile.open(sdists[0], "r:gz") as archive:
         names = [member.name for member in archive.getmembers()]
         prefix = f"rigyard-{version}/"
-        for required in ("README.md", "LICENSE", "pyproject.toml", "src/rigyard/version.py"):
+        for required in (
+            "README.md",
+            "LICENSE",
+            "pyproject.toml",
+            "src/rigyard/version.py",
+            f"src/{SUPERVISOR_WORKER}",
+        ):
             if prefix + required not in names:
                 raise ValueError(f"source distribution is missing {required}")
 

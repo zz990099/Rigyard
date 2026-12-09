@@ -14,14 +14,14 @@ The GIF shows the real interactive menu after running `rigyard`. See
 - Build layered images from ordered Dockerfile fragments.
 - Create development containers with lifecycle hooks.
 - Run project builds, tests, and custom tasks inside containers.
-- Debug multi-process scenarios with tmux using existing containers or Docker Compose.
+- Run multi-process scenarios with tmux or Supervisor using existing containers or Docker Compose.
 - Register existing scenarios for systemd boot startup.
 - Reuse configuration with variables, string templates, and interactive runtime values.
 - Bind workspaces and use project command aliases.
 
 ## Installation
 
-Requires **Python 3.10+**. Container operations require Docker; scenarios also require tmux and,
+Requires **Python 3.10+**. Container operations require Docker. Scenarios need tmux or Supervisor and,
 when configured, Docker Compose v2. Boot startup requires Linux with systemd.
 
 ### From PyPI

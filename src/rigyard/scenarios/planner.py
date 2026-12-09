@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from ..errors import ScenarioPlanError
@@ -21,6 +22,10 @@ from .models import (
     ScenarioProfileSpec,
     ScenarioStartupPlan,
     ScenarioStartupSpec,
+    SupervisorLogPlan,
+    SupervisorProfileSpec,
+    SupervisorProgramOverrides,
+    SupervisorProgramPlan,
 )
 
 CONTAINER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -41,9 +46,15 @@ class ScenarioPlanner:
         *,
         partial: bool = False,
         source_path: Path | None = None,
+        workspace_root: Path | None = None,
     ) -> ScenarioPlan:
         planned = tuple(
-            _instance_plan(name, instance)
+            _instance_plan(
+                name,
+                instance,
+                profile.supervisor if profile.executor == "supervisor" else None,
+                profile.executor == "supervisor",
+            )
             for name, instance in instances.items()
             if instance.enabled
         )
@@ -88,7 +99,7 @@ class ScenarioPlanner:
             scene_name=scene_name,
             profile_name=profile_name,
             session=session,
-            attach=profile.attach,
+            attach=profile.attach and profile.executor == "tmux",
             stop_grace_seconds=profile.stop_grace_seconds,
             instances=planned,
             compose=compose_plan,
@@ -97,6 +108,8 @@ class ScenarioPlanner:
             keep_alive=profile.keep_alive,
             partial=partial,
             identity=identity,
+            executor=profile.executor,
+            supervisor_logs=_supervisor_logs(profile, identity, workspace_root),
             startup=_startup_plan(startup),
         )
 
@@ -113,6 +126,7 @@ class ScenarioPlanner:
         *,
         partial: bool = False,
         source_path: Path | None = None,
+        workspace_root: Path | None = None,
         containers: Mapping[str, str] | None = None,
     ) -> ScenarioControlPlan:
         config_file = Path(config_path).resolve()
@@ -152,10 +166,17 @@ class ScenarioPlanner:
             compose=compose_plan,
             partial=partial,
             identity=identity,
+            executor=profile.executor,
+            supervisor_logs=_supervisor_logs(profile, identity, workspace_root),
         )
 
 
-def _instance_plan(name: str, instance: ScenarioInstanceSpec) -> ScenarioInstancePlan:
+def _instance_plan(
+    name: str,
+    instance: ScenarioInstanceSpec,
+    supervisor: SupervisorProfileSpec | None,
+    supervised: bool,
+) -> ScenarioInstancePlan:
     groups = tuple(
         ScenarioGroupPlan(
             name=group_name,
@@ -166,6 +187,7 @@ def _instance_plan(name: str, instance: ScenarioInstanceSpec) -> ScenarioInstanc
             user=group.user,
             workdir=group.workdir,
             environment=tuple(sorted(group.environment.items())),
+            supervisor=_supervisor_program(supervisor, group.supervisor if supervised else None),
         )
         for group_name, group in instance.groups.items()
         if group.enabled
@@ -179,6 +201,35 @@ def _instance_plan(name: str, instance: ScenarioInstanceSpec) -> ScenarioInstanc
         service=instance.service,
         startup=_startup_plan(instance.startup),
     )
+
+
+def _supervisor_program(
+    profile: SupervisorProfileSpec | None, group: SupervisorProgramOverrides | None
+) -> SupervisorProgramPlan:
+    policy = SupervisorProgramPlan()
+    for options in (profile, group):
+        if options is not None:
+            values = {
+                name: getattr(options, name)
+                for name in SupervisorProgramOverrides.model_fields
+                if getattr(options, name) is not None
+            }
+            policy = replace(policy, **values)
+    return policy
+
+
+def _supervisor_logs(
+    profile: ScenarioProfileSpec, identity: ScenarioIdentity, workspace_root: Path | None
+) -> SupervisorLogPlan | None:
+    if profile.executor != "supervisor":
+        return None
+    options = profile.supervisor or SupervisorProfileSpec()
+    root = (workspace_root or identity.config_path.parent).resolve()
+    base = _resolve_path(root, options.log_dir or Path("rigyard_logs"))
+    directory = base / identity.scene_name / f"{identity.profile_name}-{identity.key[:12]}"
+    if any(char in str(directory) for char in "\x00\r\n"):
+        raise ScenarioPlanError("Supervisor log directory contains control characters")
+    return SupervisorLogPlan(directory, options.log_max_bytes, options.log_backups)
 
 
 def _startup_plan(startup: ScenarioStartupSpec) -> ScenarioStartupPlan:

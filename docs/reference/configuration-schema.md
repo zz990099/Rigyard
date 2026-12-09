@@ -202,6 +202,7 @@ description
 enabled = true
 script | command
 setup = []
+supervisor = null  # per-group Supervisor process overrides
 interpreter = [/bin/sh, -eu]
 user
 workdir
@@ -211,6 +212,8 @@ environment = {}
 Profile fields:
 
 ```text
+executor = tmux  # tmux | supervisor
+supervisor = null  # Supervisor profile options
 session
 attach = true
 stop_grace_seconds = 5  # 0–30 seconds after Ctrl+C, before environment cleanup
@@ -233,3 +236,6 @@ It is not a business resource and does not participate in name conflicts. Every 
 top-level key is a named definition for that source kind, except `sources` in a
 scenario directory. An existing scene named `sources` remains valid when its value
 contains the required `instances` and `profiles` fields.
+
+See [Supervisor configuration](../features/scenarios.md#headless-execution-with-supervisor) for
+program options and the workspace-relative log directory.

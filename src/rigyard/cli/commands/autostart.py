@@ -34,6 +34,10 @@ def register_autostart_commands(actions: Any) -> None:
             parser.add_argument(
                 "--isolated-socket", action="store_true", help="use a dedicated tmux server socket"
             )
+        if name == "_start":
+            parser.add_argument(
+                "--registered-executor", choices=("tmux", "supervisor"), default="tmux"
+            )
         if name == "enable":
             parser.add_argument("--dry-run", action="store_true")
         if name in {"enable", "disable"}:
@@ -72,6 +76,10 @@ def _handle(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             args.scene_name, args.profile_name, replace(request, interactive=False)
         )
         assert plan.identity is not None
+        if plan.executor != args.registered_executor:
+            raise ScenarioPlanError("scenario executor changed; register autostart again")
+        if args.isolated_socket and plan.executor != "tmux":
+            raise ScenarioPlanError("--isolated-socket applies to tmux profiles")
         expected = unit_name(plan.identity)
         if args.unit != expected:
             raise ScenarioPlanError("autostart unit does not match scenario identity")
@@ -104,7 +112,7 @@ def _handle(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if action == "_stop":
         # Never re-plan from modified YAML, and never stop a later manual run.
         for record in FileRunStore(args.config_path).records():
-            if record.target.owner_unit == unit:
+            if record.target.owner_unit == unit and record.state != "stopped":
                 ScenarioService(owner_unit=unit).stop(record.target)
         return 0
     if action == "disable":
