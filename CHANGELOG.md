@@ -2,6 +2,14 @@
 
 This file records notable user-facing changes. Releases use semantic versioning and group entries under Added, Changed, Fixed, and Breaking Changes.
 
+## Unreleased
+
+### Added
+
+- Reusable YAML fragments in scenario sources through top-level `x-*` entries.
+  Anchors and merges resolve before these entries are excluded from scene catalogs
+  and directory validation. The prefix is reserved at the root of scenario files.
+
 ## 1.3.0 - 2026-12-07
 
 ### Added

@@ -34,7 +34,7 @@ At least one source kind is required. Each source can be one path or a non-empty
 | Build source | Mapping from build names to definitions | [Project builds](../features/builds.md) |
 | Test source | Mapping from test names to definitions | [Tests](../features/tests.md) |
 | Task source | Mapping from task names to definitions | [Custom tasks](../features/tasks.md) |
-| Scenario source | Mapping from scenario names to definitions | [Scenarios](../features/scenarios.md) |
+| Scenario source | Named scenarios or directory references, with optional top-level `x-*` fragments | [Scenarios](../features/scenarios.md) |
 
 A source may use the reserved `description` key as its menu group label:
 
@@ -45,6 +45,10 @@ development:
   image: example/development:latest
   command: [/bin/bash]
 ```
+
+Scenario source files support top-level `x-*` entries for reusable YAML fragments.
+Rigyard resolves anchors and merges, then removes these entries before building the scenario
+catalog. See [Reusable YAML fragments](../features/scenarios.md#reusable-yaml-fragments).
 
 Different sources may define the same resource name. The menu asks for a source first; direct CLI commands require `--source PATH` to resolve ambiguity. Recursive includes, cross-file inheritance, and merge overlays are not supported.
 

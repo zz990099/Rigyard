@@ -147,7 +147,10 @@ Hook fields are `name`, `script`, `interpreter`, `user`, `workdir`, `environment
 ## Scenario source
 
 Scenario sources can be leaf files with named scene definitions or directory files
-that reference other scenario sources.
+that reference other scenario sources. Top-level keys starting with lowercase `x-`
+are reserved for reusable YAML fragments and are removed after YAML anchor and merge
+resolution, before schema validation. See
+[Reusable YAML fragments](../features/scenarios.md#reusable-yaml-fragments).
 
 ### Scenario directory
 
