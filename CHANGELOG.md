@@ -2,13 +2,37 @@
 
 This file records notable user-facing changes. Releases use semantic versioning and group entries under Added, Changed, Fixed, and Breaking Changes.
 
-## Unreleased
+## 1.4.0 - 2026-12-10
 
 ### Added
 
+- **Supervisor scene executor.** Select `executor: supervisor` for headless scenes
+  in existing Docker containers or Compose services, including systemd autostart.
+  Configure automatic restart, startup retries, accepted exit codes, stop signals,
+  and per-group overrides. Rotating logs default to `${WORKSPACE_ROOT}/rigyard_logs`.
+  The container launcher uses `/bin/sh` and Linux utilities and runs without Python.
+  See the [scenario guide](docs/features/scenarios.md) and
+  [#25](https://github.com/zz990099/Rigyard/pull/25).
 - Reusable YAML fragments in scenario sources through top-level `x-*` entries.
   Anchors and merges resolve before these entries are excluded from scene catalogs
   and directory validation. The prefix is reserved at the root of scenario files.
+  See [Reusable YAML fragments](docs/features/scenarios.md#reusable-yaml-fragments)
+  and [#26](https://github.com/zz990099/Rigyard/pull/26).
+
+### Changed
+
+- Validate the release wheel with the Supervisor Docker/systemd smoke test before
+  publishing to PyPI, alongside the existing tmux and Compose integration checks.
+
+### Upgrade notes
+
+- Install `supervisord` on the host for Supervisor scenes. Containers need `/bin/sh`,
+  `util-linux` utilities including `flock` and `setsid`, standard Linux utilities,
+  and writable `/tmp`.
+- Register scene autostart again after switching a profile's executor.
+- Top-level `x-*` names in scenario source files are now reserved for reusable
+  fragments. Rename any existing scene whose name starts with lowercase `x-`.
+  YAML anchors apply within each document.
 
 ## 1.3.0 - 2026-12-07
 
