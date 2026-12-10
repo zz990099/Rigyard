@@ -2,8 +2,9 @@
 
 The repository has a Release-triggered publishing workflow. Creating a GitHub Release with a tag
 such as `v1.0.0` runs the tests, builds and checks a wheel and source distribution, exercises the
-wheel with real Docker/Compose/tmux, and uploads those same artifacts to PyPI. Draft Releases do
-not publish. The tag must point to a commit in `main` and match the package version exactly.
+wheel with real Docker, Compose, tmux, Supervisor, and systemd, and uploads those same artifacts
+to PyPI. Draft Releases do not publish. The tag must point to a commit in `main` and match the
+package version exactly.
 
 ## One-time PyPI setup
 
@@ -43,7 +44,7 @@ The first successful upload converts the pending publisher into a normal publish
    `requires-python`. Verify the README images render on both GitHub and PyPI.
 4. Merge the changes into `main` and wait for CI to pass. CI tests Python 3.10–3.13, validates
    metadata, installs both wheel and sdist into separate clean environments, and exercises
-   Docker, Compose, and tmux with a wheel installed from the built artifact.
+   Docker, Compose, tmux, Supervisor, and systemd with a wheel installed from the built artifact.
 
 ## Local checks
 
@@ -72,21 +73,23 @@ change the package version: update `src/rigyard/version.py`, rebuild into a clea
 directory, and merge the version change before tagging the tested commit. A tag/version
 mismatch stops the publishing workflow before upload to PyPI.
 
-The Docker smoke test requires an accessible daemon, Docker Compose v2, tmux, and an installed
-`rigyard` command:
+The Docker smoke tests require an accessible daemon, Docker Compose v2, tmux, Supervisor,
+systemd, and an installed `rigyard` command:
 
 ```bash
 bash tests/integration/smoke.sh
+bash tests/integration/supervisor.sh
 ```
 
-The script creates temporary project files, a disposable image/container and Compose project,
-then removes them on exit. Run it on a disposable host if your Docker daemon is remote.
+The scripts create temporary project files, disposable containers and Compose projects,
+and temporary systemd services, then remove them on exit. Run them on a disposable host if
+your Docker daemon is remote.
 
 ## Publish
 
 Create a GitHub Release from a tag `vX.Y.Z` (or `X.Y.Z`) on the tested `main` commit.
 Publishing the Release triggers [`publish.yml`](../../.github/workflows/publish.yml).
-Its PyPI job runs only after tests, artifact validation, and the Docker smoke test succeed.
+Its PyPI job runs only after tests, artifact validation, and both Docker smoke tests succeed.
 The workflow builds once and downloads the same artifacts in the isolated publishing job.
 Check the workflow result and the files on PyPI, then install the released version into a clean
 environment and run `rigyard --version`.

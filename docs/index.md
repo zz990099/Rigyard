@@ -1,6 +1,6 @@
 # Rigyard documentation
 
-Rigyard represents image builds, containers, project builds, tests, constrained custom tasks, and multi-process debugging scenarios as version-controlled YAML. It runs on the host and executes explicit plans through Docker and tmux; it does not interpret build or test systems such as colcon, CMake, pytest, or ROS launch.
+Rigyard represents image builds, containers, project builds, tests, constrained custom tasks, and multi-process debugging scenarios as version-controlled YAML. It runs on the host and executes explicit plans through Docker, tmux, and Supervisor. Project commands use their configured build and test tools, including colcon, CMake, pytest, and ROS launch.
 
 ## Start here
 
