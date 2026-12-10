@@ -313,6 +313,13 @@ def _load_scenario_tree(
         data, locations = _read_yaml(source)
         if data is None:
             raise SchemaValidationError("scenario source must not be empty", SourceLocation(source))
+        # YAML aliases and merges have already resolved references to these fragments.
+        if isinstance(data, Mapping):
+            data = {
+                key: value
+                for key, value in data.items()
+                if not (isinstance(key, str) and key.startswith("x-"))
+            }
         description = _source_description(source, data, locations)
         # Preserve existing scenarios literally named 'sources'. Their required
         # instances/profiles distinguish them from a directory declaration.

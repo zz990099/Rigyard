@@ -9,6 +9,54 @@ profile selects `tmux` for interactive debugging or `supervisor` for headless ex
 | Instance | One system in one container | Window | Process group |
 | Group | One foreground command in the container | Pane | Program |
 
+## Reusable YAML fragments
+
+Scenario source files reserve top-level keys starting with lowercase `x-` for shared
+configuration fragments. Support is enabled by default for leaf files and directory
+files referenced through `sources.scenarios`.
+
+```yaml
+x-ros-group: &ros-group
+  setup: [install/setup.bash]
+  interpreter: [/bin/bash, -eo, pipefail]
+
+robot-system:
+  instances:
+    robot1:
+      container: robot-development
+      groups:
+        drivers:
+          <<: *ros-group
+          command: [ros2, launch, robot_bringup, drivers.launch.py]
+        navigation:
+          <<: *ros-group
+          command: [ros2, launch, robot_bringup, navigation.launch.py]
+  profiles:
+    development: {attach: true}
+```
+
+Rigyard parses the complete YAML document, resolves anchors (`&`), aliases (`*`), and
+merge keys (`<<:`), then removes the top-level `x-*` entries before validating the
+scenario or directory. These entries can hold mappings, sequences, or scalars. A
+fragment can contain a partial definition; each referenced value is validated in its
+actual field. Unused fragments receive YAML parsing checks, including duplicate-key
+checks. Runtime prompts and string templates are evaluated through the scene fields
+that reference them.
+
+The `x-` prefix is reserved at the root of a scenario file, so a complete scene placed
+under an `x-*` key is also treated as a fragment. Only actual scenes appear in menus,
+resource catalogs, startup plans, and autostart registration. Nested keys follow
+their normal field rules, including named process groups such as `x-observer`.
+
+Aliases can reference earlier anchors in the same YAML document. Each file has its own
+anchor scope, including when scenario directories reference other files. `<<:` performs
+a shallow mapping merge: explicit keys override inherited keys, and earlier mappings
+win in a merge sequence. Sequence fields such as `command` are replaced as complete
+values when overridden.
+
+See the [Nav2 example](../../examples/robot-development/scenarios/nav2-tb3.yaml) for
+one shared instance fragment used by tmux and Supervisor scenes.
+
 ## Existing-container mode
 
 ```yaml
