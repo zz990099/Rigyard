@@ -146,3 +146,9 @@ class ContainerCreateError(RigyardError):
 
 class ContainerLifecycleError(ContainerCreateError):
     """A lifecycle hook failed after its container was created."""
+
+
+class DeviceExecutionError(RigyardError):
+    """Discovery, transport or deployment execution failed."""
+
+    exit_code = 4

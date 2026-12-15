@@ -1,0 +1,64 @@
+robot-app:
+  description: Install a native application and systemd unit on an RK3588
+  default_target: usb
+  targets:
+    usb:
+      transport: adb
+      discovery:
+        provider: adb-usb
+      selection:
+        strategy: script
+        script:
+          path: ${SOURCE_DIR}/scripts/probe-device.sh
+    lan:
+      transport: ssh
+      user: root
+      discovery:
+        provider: mdns
+        match:
+          txt:
+            project: deliverybot
+      selection:
+        strategy: script
+        script:
+          path: ${SOURCE_DIR}/scripts/probe-device.sh
+    ssh-fixed:
+      transport: ssh
+      host:
+        default: robot.local
+        prompt:
+          mode: input
+          message: Target host or SSH configuration alias
+      user: root
+      selection:
+        strategy: script
+        script:
+          path: ${SOURCE_DIR}/scripts/probe-device.sh
+  steps:
+    - id: stage
+      type: run
+      command: [mkdir, -p, "/var/tmp/rigyard/${DEPLOY_RUN_ID}"]
+    - id: upload
+      type: upload
+      source: ${SOURCE_DIR}/dist/robot-app.tar.gz
+      destination: /var/tmp/rigyard/${DEPLOY_RUN_ID}/robot-app.tar.gz
+    - id: checksum
+      type: upload
+      source: ${SOURCE_DIR}/dist/robot-app.tar.gz.sha256
+      destination: /var/tmp/rigyard/${DEPLOY_RUN_ID}/robot-app.tar.gz.sha256
+    - id: install
+      type: script
+      path: ${SOURCE_DIR}/scripts/install.sh
+      args: ["/var/tmp/rigyard/${DEPLOY_RUN_ID}", '${RELEASE}', '${DEPLOY_RUN_ID}']
+      timeout_seconds: 300
+    - id: ready
+      type: wait_ready
+      command: [systemctl, is-active, --quiet, robot-app.service]
+      timeout_seconds: 30
+    - id: receipt
+      type: download
+      source: /var/tmp/rigyard/${DEPLOY_RUN_ID}/receipt.txt
+      destination: ${WORKSPACE_ROOT}/rigyard_logs/receipts/${DEPLOY_RUN_ID}.txt
+    - id: cleanup
+      type: run
+      command: [rm, -rf, "/var/tmp/rigyard/${DEPLOY_RUN_ID}"]

@@ -23,6 +23,7 @@ class ResolutionRequest:
     source_path: Path | None = None
     project: ProjectContext | None = None
     workspace_root: Path | None = None
+    target_name: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "config_path", Path(self.config_path))

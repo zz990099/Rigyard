@@ -16,6 +16,7 @@ The GIF shows the real interactive menu after running `rigyard`. See
 - Run project builds, tests, and custom tasks inside containers.
 - Run multi-process scenarios with tmux or Supervisor using existing containers or Docker Compose.
 - Register existing scenarios for systemd boot startup.
+- Discover edge devices and deploy through ADB USB or SSH with project-defined eligibility scripts.
 - Reuse configuration with variables, string templates, and interactive runtime values.
 - Bind workspaces and use project command aliases.
 
@@ -75,6 +76,8 @@ configuration examples, plan previews, and project command aliases.
 - [Containers](https://github.com/zz990099/Rigyard/blob/main/docs/features/containers.md)
 - [Project builds](https://github.com/zz990099/Rigyard/blob/main/docs/features/builds.md)
 - [Tests](https://github.com/zz990099/Rigyard/blob/main/docs/features/tests.md)
+- [Device discovery](https://github.com/zz990099/Rigyard/blob/main/docs/features/devices.md)
+- [Edge deployment](https://github.com/zz990099/Rigyard/blob/main/docs/features/deployments.md)
 - [Custom tasks](https://github.com/zz990099/Rigyard/blob/main/docs/features/tasks.md)
 - [Scenarios](https://github.com/zz990099/Rigyard/blob/main/docs/features/scenarios.md)
 - [CLI reference](https://github.com/zz990099/Rigyard/blob/main/docs/reference/cli.md)

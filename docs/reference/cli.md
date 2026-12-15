@@ -126,3 +126,13 @@ Plan confirmation defaults to `[Y/n]`. Removing and recreating an existing conta
 Enable/disable change the boot setting only; add `--now` for immediate start/stop. Enable supports
 `--dry-run`, `--source` and the existing runtime-value options. Disable/status also accept `--unit`
 for registrations whose original YAML has been removed. See [autostart](../features/autostart.md).
+
+## Devices and deployment
+
+See [device discovery](../features/devices.md) and [edge deployment](../features/deployments.md).
+`device discover --provider adb-usb|mdns` enumerates without a manifest;
+`device discover --deployment NAME --target PROFILE` applies project filtering.
+`deploy list` lists definitions. `deploy run NAME --target PROFILE` executes on an explicit
+selection; use `--device ID` for script strategy or `--candidate ID` for manual discovery.
+Both modes support the existing resolution options and source disambiguation.
+`--dry-run` is an offline preview, and `resolve --target PROFILE` resolves only that profile.

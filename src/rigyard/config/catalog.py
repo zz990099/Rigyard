@@ -13,7 +13,7 @@ from ..errors import SchemaValidationError
 if TYPE_CHECKING:
     from .models import RigyardConfig, SourceFileInfo
 
-RESOURCE_KINDS = ("images", "containers", "builds", "tests", "tasks", "scenarios")
+RESOURCE_KINDS = ("images", "containers", "builds", "tests", "tasks", "scenarios", "deployments")
 
 
 @dataclass(frozen=True)

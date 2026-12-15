@@ -21,6 +21,7 @@ def build_default_registry(
     test_menu: MenuHandler,
     task_menu: MenuHandler,
     has_menu_tasks: MenuPredicate,
+    deploy_menu: MenuHandler | None = None,
 ) -> MenuRegistry:
     """Create the stable top-level menu independently from its UI controller."""
 
@@ -71,5 +72,18 @@ def build_default_registry(
                 enabled=has_menu_tasks,
                 disabled_reason="no menu tasks configured",
             ),
+        )
+        + (
+            (
+                MenuAction(
+                    "deploy.menu",
+                    "Deploy…",
+                    deploy_menu,
+                    enabled=lambda s: bool(s.config.deployments),
+                    disabled_reason="no deployments configured",
+                ),
+            )
+            if deploy_menu is not None
+            else ()
         )
     )

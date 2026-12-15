@@ -159,3 +159,6 @@ environment:
 - Expressions must be closed, and results cannot contain NUL bytes.
 - Except for the eagerly loaded `branding.logo_file`, `rigyard validate` checks syntax without reading `${env:NAME}`.
 - A missing environment value fails only when the selected configuration is resolved.
+
+Deployment templates additionally accept `${DEPLOY_RUN_ID}`, generated once per prepared deployment.
+Probe and installation script bodies remain literal; use args/environment for their inputs.

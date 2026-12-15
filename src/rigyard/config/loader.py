@@ -17,6 +17,7 @@ from ..parameters.templates import StringTemplateRenderer, TemplateContext
 from .models import (
     BuildDefinitions,
     ContainerDefinitions,
+    DeploymentDefinitions,
     ImageDefinitions,
     RigyardBranding,
     RigyardConfig,
@@ -384,6 +385,12 @@ def load_config(
     task_files = _load_optional_source_group(
         manifest_path, manifest.sources.tasks, TaskDefinitions, label="task source"
     )
+    deployment_files = _load_optional_source_group(
+        manifest_path,
+        manifest.sources.deployments,
+        DeploymentDefinitions,
+        label="deployment source",
+    )
     scenario_tree, scenario_files = _load_scenario_tree(manifest_path, manifest.sources.scenarios)
     return RigyardConfig(
         version=manifest.version,
@@ -400,6 +407,7 @@ def load_config(
             "tests": test_files,
             "tasks": task_files,
             "scenarios": scenario_files,
+            "deployments": deployment_files,
         },
     )
 

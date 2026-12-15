@@ -242,3 +242,10 @@ contains the required `instances` and `profiles` fields.
 
 See [Supervisor configuration](../features/scenarios.md#headless-execution-with-supervisor) for
 program options and the workspace-relative log directory.
+
+## Deployments
+
+`sources.deployments` loads deployment mappings. Each deployment has nonempty targets and
+steps, optional default_target, probing/defaults/log_dir settings. Exact target, script protocol
+and step fields are documented in [devices](../features/devices.md) and
+[deployments](../features/deployments.md). Only manual/script selection strategies are valid.
