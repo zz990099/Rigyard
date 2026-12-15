@@ -127,3 +127,19 @@ def test_real_ssh_filter_transfer_deploy_and_returncode(tmp_path, ssh_server):
         plan.binding.observation.candidate.endpoint, prepared.target
     )
     assert transport.run(("/bin/sh", "-c", "exit 7"), deadline=Deadline.after(3)).returncode == 7
+
+
+def test_real_ssh_host_key_alias_uses_literal_known_hosts_name(tmp_path, ssh_server):
+    from rigyard.devices.models import Endpoint, TargetSpec
+    from rigyard.execution.process import Deadline
+    from rigyard.providers.ssh.transport import SshTransport
+
+    alias = "robot-test.local"
+    with (tmp_path / "known_hosts").open("a") as stream:
+        stream.write(alias + " " + (tmp_path / "host.pub").read_text())
+    endpoint = Endpoint(
+        transport="ssh", address="127.0.0.1", port=ssh_server["port"], host_key_alias=alias
+    )
+    transport = SshTransport(endpoint, TargetSpec(**ssh_server), BoundedProcessExecutor())
+    result = transport.check_connection(Deadline.after(3))
+    assert result.ok, result.diagnostic()

@@ -25,7 +25,7 @@ class AdbTransport(RemoteTransport):
         features = self.executor.run((*self.adb(), "features"), deadline=deadline, cancel=cancel)
         if not features.ok:
             return features
-        if b"shell_v2" not in features.stdout.replace(b"\n", b",").split(b","):
+        if b"shell_v2" not in features.stdout.strip().split(b","):
             return ProcessResult(1, stderr=b"unsupported: ADB shell_v2 is required")
         result = self.run(("/bin/sh", "-c", "exit 7"), deadline=deadline, cancel=cancel)
         if result.reason or result.returncode != 7:

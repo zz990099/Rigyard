@@ -17,6 +17,7 @@ Text = str | PromptValue
 Strings = tuple[str, ...] | PromptValue
 Number = float | PromptValue
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
+HOST = re.compile(r"^[A-Za-z0-9_.:%\[\]-]+$")
 ENV = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -145,7 +146,7 @@ class TargetSpec(FrozenModel):
                 not value or value.startswith("-") or any(c.isspace() or ord(c) < 32 for c in value)
             ):
                 raise ValueError("invalid serial, host or user")
-        if self.host and any(c in self.host for c in "@/\\;"):
+        if self.host and not HOST.fullmatch(self.host):
             raise ValueError("host must be a hostname, address or SSH alias")
         return self
 
@@ -202,6 +203,14 @@ class Endpoint(FrozenModel):
             ):
                 raise ValueError("invalid device endpoint")
         return value
+
+    @model_validator(mode="after")
+    def valid_host(self) -> Endpoint:
+        if self.transport == "ssh" and not HOST.fullmatch(self.address):
+            raise ValueError("invalid SSH endpoint host")
+        if self.host_key_alias and not re.fullmatch(r"[A-Za-z0-9_.:-]+", self.host_key_alias):
+            raise ValueError("invalid SSH host key alias")
+        return self
 
 
 class Candidate(FrozenModel):

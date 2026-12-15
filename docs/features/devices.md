@@ -94,7 +94,8 @@ selected endpoint and return the same device ID; metadata may change and is reco
 - DNS-SD is same-link discovery; there is no implicit CIDR scan or cross-router device registry.
   TXT fields are announcements for filtering, not authenticated device identity.
 - A resolved host name is retained as SSH HostKeyAlias while its resolved IP/port is used for
-  the connection. Provision known_hosts/certificates accordingly. Unknown keys are not accepted
+  the connection. With HostKeyAlias, the known_hosts lookup uses that literal alias, without
+  appending the discovered port. Provision the trusted host key under that alias. Unknown keys are not accepted
   automatically; SSH/SCP share BatchMode, strict checking and connection options.
 - One service's IPv4/IPv6 addresses are grouped with deterministic IPv4 preference. Interface
   scope is preserved for IPv6 link-local addresses. Distinct interfaces/services are not silently

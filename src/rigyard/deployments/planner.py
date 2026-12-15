@@ -120,6 +120,13 @@ def prepare(
 def bind(prepared: PreparedDeployment, binding: TargetBinding) -> DeploymentPlan:
     if binding.observation.status != "eligible" or binding.target != prepared.target:
         raise ResolutionError("execution requires an eligible, matching target binding")
+    endpoint = binding.observation.candidate.endpoint
+    expected = prepared.target.serial or prepared.target.host
+    if endpoint.transport != prepared.target.transport or (
+        expected is not None
+        and (endpoint.address != expected or endpoint.port != prepared.target.port)
+    ):
+        raise ResolutionError("selected endpoint does not match the prepared target")
     if binding.probe != prepared.probe:
         raise ResolutionError("binding must use the prepared probe snapshot")
     return DeploymentPlan(prepared=prepared, binding=binding)

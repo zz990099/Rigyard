@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from threading import Event
 
 from ..errors import DeviceExecutionError
@@ -75,7 +76,7 @@ class DiscoveryService:
             try:
                 for future in as_completed(futures, timeout=deadline.remaining):
                     results.append(future.result())
-            except TimeoutError as exc:
+            except FuturesTimeoutError as exc:
                 cancel.set()
                 for future in futures:
                     future.cancel()

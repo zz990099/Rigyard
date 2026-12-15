@@ -24,8 +24,8 @@ rigyard deploy run robot-app --target lan --device robot-001 --non-interactive
 For the LAN target, enable Avahi on the target and install `robot-ssh.service` in
 `/etc/avahi/services/`; keep its port consistent with sshd. Rigyard's workstation needs
 `avahi-browse` and a running Avahi daemon for mDNS discovery. Discovery resolves an IP and
-uses the advertised host name as SSH HostKeyAlias; for a nonstandard port, provision a trusted
-`[hostname.local]:port` known_hosts entry. Both SCP and SSH use the same trust and port settings.
+uses the advertised host name as SSH HostKeyAlias; provision a trusted
+`hostname.local` known_hosts entry (HostKeyAlias is looked up literally, including at nonstandard ports). Both SCP and SSH use the same trust and port settings.
 
 For an explicit address or SSH configuration alias:
 

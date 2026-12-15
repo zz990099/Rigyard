@@ -165,3 +165,11 @@ def test_script_selection_and_fixed_endpoint():
     assert select(found, fixed) == good
     with pytest.raises(ResolutionError):
         select(DiscoveryResult(), fixed)
+
+
+@pytest.mark.parametrize("address", ["evil@host", "$(command)", "bad/host", "bad;host", "\x1b[0m"])
+def test_discovered_ssh_endpoint_rejects_host_syntax_injection(address):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Endpoint(transport="ssh", address=address)

@@ -58,7 +58,7 @@ def test_real_mdns_and_ssh_eligibility(tmp_path, ssh_server):
         with known.open("a") as stream:
             for candidate in found:
                 host = candidate.endpoint.host_key_alias or candidate.endpoint.address
-                stream.write(f"[{host}]:{candidate.endpoint.port} " + public)
+                stream.write(host + " " + public)
         probe_path = tmp_path / "probe.sh"
         probe_path.write_text('printf \'{"schema_version":1,"device_id":"mdns-test"}\'')
         script = ScriptSnapshot.capture(ScriptSpec(path=str(probe_path)), tmp_path)
