@@ -105,3 +105,6 @@ selected endpoint and return the same device ID; metadata may change and is reco
 - Selection never changes Transport mid-deployment or falls over to another device after loss.
 
 See [deployment execution](deployments.md) and the [edge example](../../examples/edge-deployment/).
+
+File transfer explicitly uses `scp -s` (SFTP), including on OpenSSH 8.9 supplied with Ubuntu 22.04.
+The workstation needs OpenSSH 8.7+; no legacy SCP fallback or remote shell path expansion is used.

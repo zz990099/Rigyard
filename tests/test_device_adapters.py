@@ -136,6 +136,7 @@ def test_ssh_options_and_scp_share_identity(tmp_path):
     source.write_text("data")
     transport._copy(str(source), "/remote file", Deadline.after(1), upload=True)
     command = executor.calls[-1][0]
+    assert "-s" in command
     assert command[-1] == "[fe80::1%eth0]:/remote file"
     transport._copy("/remote file", str(source), Deadline.after(1), upload=False)
     assert executor.calls[-1][0][-2] == "[fe80::1%eth0]:/remote file"

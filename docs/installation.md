@@ -67,7 +67,7 @@ and supported `--dry-run` plan previews do not require Docker, tmux, or Supervis
 ## Edge deployment dependencies
 
 ADB deployments need workstation adb and a USB adbd supporting shell_v2/remote exit codes.
-SSH deployments need workstation OpenSSH ssh/scp, trusted host keys and non-interactive key
+SSH deployments need workstation OpenSSH 8.7+ ssh/scp (SFTP is forced with scp -s), trusted host keys and non-interactive key
 or agent authentication; the target needs sshd and the transfer protocol used by scp.
 mDNS discovery additionally needs workstation avahi-browse and an Avahi daemon, plus an
 SSH service announcement on the target. These are feature-specific dependencies; native

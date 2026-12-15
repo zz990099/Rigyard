@@ -42,10 +42,11 @@ class SshTransport(RemoteTransport):
         address = self.endpoint.address
         if ":" in address and not address.startswith("["):
             address = f"[{address}]"
-        # Modern SCP uses SFTP: remote paths are literal, not shell-quoted.
+        # Force SFTP, including on Ubuntu 22.04/OpenSSH 8.9; paths stay literal.
         remote = f"{address}:{destination if upload else source}"
         command = (
             "scp",
+            "-s",
             "-B",
             *self.options(),
             "--",
