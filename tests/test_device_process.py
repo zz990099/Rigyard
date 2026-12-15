@@ -84,3 +84,21 @@ def test_returncode_and_no_implicit_shell(tmp_path):
     )
     assert result.stdout.strip() == b"$(touch secret); $HOME"
     assert not (tmp_path / "secret").exists()
+
+
+def test_cancellation_after_both_output_pipes_close():
+    cancel = threading.Event()
+    timer = threading.Timer(0.1, cancel.set)
+    timer.start()
+    started = time.monotonic()
+    try:
+        result = execute(
+            "import os,time; os.close(1); os.close(2); time.sleep(30)",
+            cancel=cancel,
+            deadline=Deadline.after(10),
+        )
+    finally:
+        timer.cancel()
+        timer.join()
+    assert result.reason == "cancelled"
+    assert time.monotonic() - started < 2

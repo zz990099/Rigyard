@@ -97,6 +97,8 @@ selected endpoint and return the same device ID; metadata may change and is reco
   the connection. With HostKeyAlias, the known_hosts lookup uses that literal alias, without
   appending the discovered port. Provision the trusted host key under that alias. Unknown keys are not accepted
   automatically; SSH/SCP share BatchMode, strict checking and connection options.
+- `discovery.interfaces: [eth0]` can scope mDNS discovery to selected workstation interfaces.
+  This is useful on hosts with Wi-Fi, Ethernet and Docker bridges; omitted means all interfaces.
 - One service's IPv4/IPv6 addresses are grouped with deterministic IPv4 preference. Interface
   scope is preserved for IPv6 link-local addresses. Distinct interfaces/services are not silently
   merged merely because they claim the same device ID.

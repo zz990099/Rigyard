@@ -97,13 +97,16 @@ class DiscoverySpec(FrozenModel):
     provider: Literal["adb-usb", "mdns"]
     timeout_seconds: float = Field(default=5, gt=0, le=300)
     service_type: str = "_ssh._tcp"
+    interfaces: tuple[str, ...] = ()
     match: TxtMatch = Field(default_factory=TxtMatch)
 
     @model_validator(mode="after")
     def valid_discovery(self) -> DiscoverySpec:
         if not re.fullmatch(r"_[A-Za-z0-9-]+\._(?:tcp|udp)", self.service_type):
             raise ValueError("invalid DNS-SD service type")
-        if self.provider == "adb-usb" and (self.match.txt or self.service_type != "_ssh._tcp"):
+        if self.provider == "adb-usb" and (
+            self.match.txt or self.interfaces or self.service_type != "_ssh._tcp"
+        ):
             raise ValueError("service_type and TXT matching are mDNS-only")
         return self
 

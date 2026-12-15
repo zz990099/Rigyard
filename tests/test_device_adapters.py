@@ -245,3 +245,9 @@ def test_mdns_window_and_failure_classification():
         )
     with pytest.raises(DeviceExecutionError):
         MdnsDiscovery(QueueExecutor(ProcessResult(0, b"\xff"))).discover(spec, Deadline.after(1))
+
+
+def test_mdns_interface_scope():
+    spec = DiscoverySpec(provider="mdns", timeout_seconds=0.1, interfaces=["wlan0"])
+    executor = QueueExecutor(ProcessResult(-9, AVAHI.encode(), reason="timeout"))
+    assert not MdnsDiscovery(executor).discover(spec, Deadline.after(1))

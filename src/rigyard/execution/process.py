@@ -152,14 +152,21 @@ class BoundedProcessExecutor:
                             del err[:-16384]
                     if reason:
                         break
+            # Pipe EOF does not imply process exit. Keep cancellation responsive while reaping.
+            while process.poll() is None and reason is None:
+                if cancel is not None and cancel.is_set():
+                    reason = "cancelled"
+                    break
+                if not deadline.remaining:
+                    reason = "timeout"
+                    break
+                try:
+                    process.wait(timeout=min(0.1, deadline.remaining))
+                except subprocess.TimeoutExpired:
+                    continue
             if reason:
                 self._kill(process)
-            try:
-                code = process.wait(timeout=max(0.001, deadline.remaining))
-            except subprocess.TimeoutExpired:
-                reason = "timeout"
-                self._kill(process)
-                code = process.wait()
+            code = process.wait()
             return ProcessResult(
                 code, bytes(out[:stdout_limit] if stdout_limit else out), bytes(err), reason
             )

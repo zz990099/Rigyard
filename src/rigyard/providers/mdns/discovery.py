@@ -93,6 +93,11 @@ class MdnsDiscovery:
         if result.reason != "timeout":
             require(result, "Avahi discovery")
         try:
-            return parse_records(result.stdout.decode("utf-8"), spec.match.txt)
+            candidates = parse_records(result.stdout.decode("utf-8"), spec.match.txt)
+            return tuple(
+                c
+                for c in candidates
+                if not spec.interfaces or c.endpoint.interface in spec.interfaces
+            )
         except (ValueError, UnicodeError) as exc:
             raise DeviceExecutionError(f"invalid Avahi discovery output: {exc}") from exc

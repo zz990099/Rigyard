@@ -53,6 +53,15 @@ def test_real_mdns_and_ssh_eligibility(tmp_path, ssh_server):
             target.discovery, Deadline.after(5)
         )
         assert found, "published service was not discovered"
+        # Hosted runners also advertise on Docker bridges. Keep this test on one interface;
+        # duplicate IDs across independently scoped endpoints remain a real product conflict.
+        target = target.model_copy(
+            update={
+                "discovery": target.discovery.model_copy(
+                    update={"interfaces": (found[0].endpoint.interface,)}
+                )
+            }
+        )
         known = tmp_path / "known_hosts"
         public = (tmp_path / "host.pub").read_text()
         with known.open("a") as stream:
