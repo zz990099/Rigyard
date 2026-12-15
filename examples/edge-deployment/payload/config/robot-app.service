@@ -1,0 +1,13 @@
+[Unit]
+Description=Rigyard example native application
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/robot-app/current
+ExecStart=/bin/sh /opt/robot-app/current/bin/app.sh
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

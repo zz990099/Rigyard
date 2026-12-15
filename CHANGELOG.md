@@ -2,6 +2,13 @@
 
 This file records notable user-facing changes. Releases use semantic versioning and group entries under Added, Changed, Fixed, and Breaking Changes.
 
+## Unreleased
+
+- Add ADB USB and SSH/SCP edge deployments with immutable plans, streamed logs and seven step types.
+- Add Avahi DNS-SD discovery, project script eligibility and explicit manual/device-ID selection.
+- Recheck selected device identity before execution; keep previews offline and preserve failure statuses.
+- Add an edge deployment example and real SSH/SFTP and mDNS protocol integration checks.
+
 ## 1.4.0 - 2026-12-10
 
 ### Added

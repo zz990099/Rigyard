@@ -1,0 +1,8 @@
+version: 3
+metadata:
+  name: edge-deployment
+  description: Native Linux deployment through USB or SSH
+variables:
+  RELEASE: demo-1
+sources:
+  deployments: deploy.yaml

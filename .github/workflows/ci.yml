@@ -86,3 +86,21 @@ jobs:
       - run: docker info && docker compose version && tmux -V
       - run: bash tests/integration/smoke.sh
       - run: bash tests/integration/supervisor.sh
+
+  device-protocol:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e '.[dev]'
+      - run: sudo apt-get update && sudo apt-get install -y openssh-server avahi-utils avahi-daemon
+      - run: sudo mkdir -p /run/sshd && sudo service dbus start && sudo service avahi-daemon start
+      - run: pytest -q tests/test_deployment_ssh_integration.py tests/test_device_mdns_integration.py
+        env:
+          RIGYARD_REQUIRE_MDNS: "1"

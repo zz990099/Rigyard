@@ -13,6 +13,7 @@ from ..version import __version__
 from ..workspace import resolve_config
 from .commands.builds import register_build_commands
 from .commands.containers import register_container_commands
+from .commands.deployments import register_deployment_commands
 from .commands.images import register_image_commands
 from .commands.parameters import register_parameter_commands
 from .commands.scenarios import register_scenario_commands
@@ -59,6 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_scenario_commands(commands)
     register_test_commands(commands)
     register_task_commands(commands)
+    register_deployment_commands(commands)
     return parser
 
 
@@ -95,7 +97,7 @@ def run(
                 args.values,
                 workspace_root=args.workspace_root,
             )
-        if args.command != "init":
+        if args.command != "init" and not (args.command == "device" and args.provider):
             resolution = resolve_config(args.config_path)
             args.config_resolution = resolution
             args.config_path = resolution.config_path

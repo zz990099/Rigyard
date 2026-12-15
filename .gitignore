@@ -10,3 +10,6 @@ dist/
 build/
 
 .rigyard/runs/
+
+rigyard_logs/
+examples/edge-deployment/dist/

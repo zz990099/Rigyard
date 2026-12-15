@@ -1,0 +1,1 @@
+"""Device provider adapters."""

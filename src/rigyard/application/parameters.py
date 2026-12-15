@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
@@ -13,6 +16,8 @@ from ..config.catalog import DefinitionCatalog
 from ..config.loader import load_config, load_values
 from ..config.models import RigyardConfig
 from ..containers.models import ContainerGpuSpec, ContainerSpec, ContainerTemplate
+from ..deployments.models import DeploymentSpec, DeploymentTemplate
+from ..deployments.planner import choose_profile
 from ..errors import ResolutionError
 from ..images.models import ImageSpec
 from ..parameters.context import ResolvedContext
@@ -100,12 +105,40 @@ class ResolveParametersUseCase:
             workspace_root=project.workspace_root,
             variables=config.variables,
         )
+        entries = DefinitionCatalog(config, project.config_path).selected(request.source_path)
+        templates: dict[str, BaseModel] = {}
+        selected = {}
+        if any(entry.kind == "deployments" for entry in entries):
+            template_context = replace(
+                template_context,
+                roots=MappingProxyType(
+                    {
+                        **template_context.roots,
+                        "DEPLOY_RUN_ID": uuid.uuid4().hex,
+                    }
+                ),
+            )
+        for entry in entries:
+            template = entry.value
+            if isinstance(template, DeploymentTemplate):
+                selected_profile = choose_profile(
+                    template,
+                    request.target_name,
+                    interactive=request.interactive,
+                    input_fn=request.input_fn,
+                )
+                template = template.model_copy(
+                    update={"targets": {selected_profile: template.targets[selected_profile]}}
+                )
+            templates[entry.prefix] = template
+            selected.update(collect_prompts(template, entry.prefix))
         renderer = SourceAwareStringTemplateRenderer(
             template_context,
             definition_source_paths(config, project.config_path, request.source_path),
         )
-        context = resolve_prompts(
+        context = resolve_selected_prompts(
             config,
+            selected,
             request,
             allow_missing=allow_missing,
             renderer=renderer,
@@ -120,6 +153,7 @@ class ResolveParametersUseCase:
                 "builds": BuildSpec,
                 "tests": TestSpec,
                 "tasks": TaskSpec,
+                "deployments": DeploymentSpec,
             }
             for entry in DefinitionCatalog(config, project.config_path).selected(
                 request.source_path
@@ -159,7 +193,11 @@ class ResolveParametersUseCase:
                         )
                 else:
                     _materialize_definition(
-                        entry.value, entry.prefix, context, targets[entry.kind], renderer
+                        templates[entry.prefix],
+                        entry.prefix,
+                        context,
+                        targets[entry.kind],
+                        renderer,
                     )
         return context
 
@@ -172,7 +210,12 @@ def _validate_config_templates(config: RigyardConfig, config_path: str | Path) -
         previous.append(name)
     renderer = StringTemplateRenderer(base, variable_names=config.variables)
     for entry in DefinitionCatalog(config, Path(config_path)).entries:
-        validate_template_syntax(entry.value, entry.prefix, renderer=renderer)
+        active = (
+            StringTemplateRenderer(base, variable_names=(*config.variables, "DEPLOY_RUN_ID"))
+            if entry.kind == "deployments"
+            else renderer
+        )
+        validate_template_syntax(entry.value, entry.prefix, renderer=active)
 
 
 def resolve_prompts(
@@ -283,6 +326,7 @@ def resolve_selected_prompts(
     selected: dict[str, Any],
     request: ResolutionRequest,
     *,
+    allow_missing: bool = False,
     renderer: StringTemplateRenderer | None = None,
     sources: DynamicSources | None = None,
     formatter: Formatter | None = None,
@@ -308,6 +352,7 @@ def resolve_selected_prompts(
         overrides={key: value for key, value in request.overrides.items() if key in selected},
         interactive=request.interactive,
         input_fn=request.input_fn,
+        allow_missing=allow_missing,
     )
 
 

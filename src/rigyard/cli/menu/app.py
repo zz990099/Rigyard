@@ -80,6 +80,7 @@ class MenuApp:
             test_menu=self._test_menu,
             task_menu=self._task_menu,
             has_menu_tasks=self._has_menu_tasks,
+            deploy_menu=self._deploy_menu,
         )
 
     def run(
@@ -361,6 +362,55 @@ class MenuApp:
             return
         result = use_case.execute(plan)
         self.io.write_note(f"Task {result.task_name!r} completed", "success")
+
+    def _deploy_menu(self, session: MenuSession) -> None:
+        from ...application.deployments import PrepareDeploymentUseCase
+        from ...deployments.planner import bind, preview
+        from ...deployments.service import DeploymentService
+        from ...devices.assembly import discovery_service, transport_factory
+        from ...devices.models import TargetBinding
+        from ...devices.selection import select
+        from ...errors import DeviceExecutionError
+        from ...execution.process import BoundedProcessExecutor
+        from ..common import emit
+
+        group = self._select_source_group(session, "deployments", "Deploy")
+        if group is None:
+            return
+        names = list(group.names)
+        index = self.io.select(
+            "Deploy", [self._definition_label(group, n) for n in names], back_label="Back"
+        )
+        if index is None:
+            return
+        name = names[index]
+        targets = list(group.definitions[name].targets)
+        index = self.io.select("Deployment target", targets, back_label="Back")
+        if index is None:
+            return
+        request = self._request(session, group.path)
+        prepared = PrepareDeploymentUseCase(self.sources).prepare(name, request, targets[index])
+        executor = BoundedProcessExecutor(prepared.host_environment)
+        found = discovery_service(executor).discover(
+            prepared.target, prepared.probing, prepared.probe
+        )
+        emit(found.model_dump(), "yaml", stream=self.io.output)
+        chosen = select(
+            found, prepared.target, interactive=True, input_fn=self.io.ask, display=self.io.write
+        )
+        plan = bind(
+            prepared,
+            TargetBinding(target=prepared.target, observation=chosen, probe=prepared.probe),
+        )
+        emit(preview(prepared), "yaml", stream=self.io.output)
+        if not self.io.confirm("Deploy to this selected device now?", default=True):
+            return
+        result = DeploymentService(
+            transport_factory(executor), executor, display=self.io.write
+        ).execute(plan, found)
+        emit(result.model_dump(), "yaml", stream=self.io.output)
+        if result.status != "succeeded":
+            raise DeviceExecutionError(result.error or "deployment failed")
 
     def _scene_menu(self, session: MenuSession) -> int | None:
         actions: tuple[tuple[str, Callable[[MenuSession], int | None]], ...] = (

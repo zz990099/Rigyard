@@ -24,6 +24,7 @@ def register_parameter_commands(commands: Any) -> None:
     inspect.add_argument("--format", choices=("json", "yaml"), default="yaml")
     inspect.set_defaults(handler=_inspect)
     resolve = commands.add_parser("resolve", help="resolve all inline runtime prompts")
+    resolve.add_argument("--target", help="deployment target profile for offline resolution")
     resolve.add_argument("--source", type=Path, help="select one configuration source")
     add_resolution_arguments(resolve)
     resolve.add_argument("--with-sources", action="store_true")
@@ -61,6 +62,7 @@ def resolution_request(
         input_fn=args.input_fn,
         source_path=getattr(args, "source", None),
         workspace_root=args.workspace_root,
+        target_name=getattr(args, "target", None),
     )
 
 

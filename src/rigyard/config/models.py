@@ -13,6 +13,7 @@ from pydantic import ConfigDict, Field, RootModel, field_validator, model_valida
 
 from ..builds.models import BuildTemplate
 from ..containers.models import ContainerTemplate
+from ..deployments.models import DeploymentTemplate
 from ..images.models import IMAGE_NAME, ImageTemplate
 from ..immutable import FrozenModel
 from ..scenarios.models import ScenarioTemplate
@@ -141,8 +142,9 @@ class RigyardSources(FrozenModel):
     tests: Path | tuple[Path, ...] | None = None
     tasks: Path | tuple[Path, ...] | None = None
     scenarios: Path | tuple[Path, ...] | None = None
+    deployments: Path | tuple[Path, ...] | None = None
 
-    @field_validator("images", "containers", "builds", "tests", "tasks", "scenarios")
+    @field_validator("images", "containers", "builds", "tests", "tasks", "scenarios", "deployments")
     @classmethod
     def source_list_is_not_empty(
         cls, value: Path | tuple[Path, ...] | None
@@ -162,6 +164,7 @@ class RigyardSources(FrozenModel):
                 self.tests,
                 self.tasks,
                 self.scenarios,
+                self.deployments,
             )
         ):
             raise ValueError("at least one configuration source is required")
@@ -309,6 +312,15 @@ class ScenarioDefinitions(RootModel[dict[str, ScenarioTemplate]]):
         return value
 
 
+class DeploymentDefinitions(RootModel[dict[str, DeploymentTemplate]]):
+    @field_validator("root")
+    @classmethod
+    def valid_names(cls, value: dict[str, DeploymentTemplate]) -> dict[str, DeploymentTemplate]:
+        if _invalid_names(value):
+            raise ValueError("invalid deployment name")
+        return value
+
+
 class RigyardConfig(FrozenModel):
     """Fully loaded configuration with read-only resource mappings for application services."""
 
@@ -326,6 +338,7 @@ class RigyardConfig(FrozenModel):
     tests: Mapping[str, TestTemplate] = Field(default_factory=dict)
     tasks: Mapping[str, TaskTemplate] = Field(default_factory=dict)
     scenarios: Mapping[str, ScenarioTemplate] = Field(default_factory=dict)
+    deployments: Mapping[str, DeploymentTemplate] = Field(default_factory=dict)
     source_files: Mapping[str, tuple[SourceFileInfo, ...]]
     scenario_tree: tuple[ScenarioSourceNode, ...] = ()
     duplicate_names: Mapping[str, Mapping[str, tuple[Path, ...]]] = Field(default_factory=dict)
@@ -338,7 +351,7 @@ class RigyardConfig(FrozenModel):
             raise ValueError(f"invalid global variable name(s): {', '.join(invalid)}")
         return _freeze_mapping(values)
 
-    @field_validator("images", "containers", "builds", "tests", "tasks", "scenarios")
+    @field_validator("images", "containers", "builds", "tests", "tasks", "scenarios", "deployments")
     @classmethod
     def valid_definition_names(cls, values: Mapping[str, Any]) -> Mapping[str, Any]:
         invalid = _invalid_names(values)
@@ -367,7 +380,15 @@ class RigyardConfig(FrozenModel):
         """Keep compatibility mappings derived from the canonical source definitions."""
         duplicates: dict[str, Mapping[str, tuple[Path, ...]]] = {}
         for kind, groups in self.source_files.items():
-            if kind not in {"images", "containers", "builds", "tests", "tasks", "scenarios"}:
+            if kind not in {
+                "images",
+                "containers",
+                "builds",
+                "tests",
+                "tasks",
+                "scenarios",
+                "deployments",
+            }:
                 continue
             if not groups:
                 duplicates[kind] = {}
