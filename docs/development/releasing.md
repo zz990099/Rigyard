@@ -1,6 +1,6 @@
 # Release process
 
-The repository has a Release-triggered publishing workflow. Creating a GitHub Release with a tag
+The repository has a Release-triggered publishing workflow. Publishing a GitHub Release with a tag
 such as `v1.0.0` runs the tests, builds and checks a wheel and source distribution, exercises the
 wheel with real Docker, Compose, tmux, Supervisor, and systemd, and uploads those same artifacts
 to PyPI. Draft Releases do not publish. The tag must point to a commit in `main` and match the
@@ -87,9 +87,15 @@ your Docker daemon is remote.
 
 ## Publish
 
-Create a GitHub Release from a tag `vX.Y.Z` (or `X.Y.Z`) on the tested `main` commit.
-Publishing the Release triggers [`publish.yml`](../../.github/workflows/publish.yml).
-Its PyPI job runs only after tests, artifact validation, and both Docker smoke tests succeed.
+1. Create a tag `vX.Y.Z` (or `X.Y.Z`) on the tested `main` commit and open a draft GitHub
+   Release for that tag.
+2. From `main`, run the [Offline distribution workflow](../../.github/workflows/offline-distribution.yml)
+   with `release_tag` set to the draft's tag. Wait for all six Ubuntu and architecture combinations
+   to pass and verify that the draft has the archives, installers, `SHA256SUMS`, and
+   `verification.txt` attached.
+3. Publish the draft. This triggers [`publish.yml`](../../.github/workflows/publish.yml). Its PyPI
+   job runs after tests, artifact validation, and both Docker smoke tests succeed.
+
 The workflow builds once and downloads the same artifacts in the isolated publishing job.
 Check the workflow result and the files on PyPI, then install the released version into a clean
 environment and run `rigyard --version`.
