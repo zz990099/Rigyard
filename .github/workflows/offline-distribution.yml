@@ -1,0 +1,209 @@
+name: Offline distribution
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing draft Release tag. Leave blank to build CI artifacts only.
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UBUNTU_FOCAL: ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214
+
+jobs:
+  wheel:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - run: SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD) python -m build
+      - name: Verify distributions and source
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ -n "$RELEASE_TAG" ]]; then
+            git merge-base --is-ancestor HEAD origin/main
+            python scripts/verify_distributions.py dist --tag "$RELEASE_TAG"
+          else
+            python scripts/verify_distributions.py dist
+          fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: offline-wheel
+          path: dist/*.whl
+          if-no-files-found: error
+
+  build:
+    needs: wheel
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: offline-wheel
+          path: dist
+      - name: Build against the Ubuntu 20.04 user space
+        run: |
+          mkdir -p dist-offline
+          docker run --rm --volume "$PWD:/source:ro" \
+            --volume "$PWD/dist-offline:/output" --env "SOURCE_COMMIT=$(git rev-parse HEAD)" \
+            --env "OUTPUT_UID=$(id -u)" --env "OUTPUT_GID=$(id -g)" \
+            "$UBUNTU_FOCAL" bash -euc '
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates curl
+              bash /source/scripts/offline/build.sh /source/dist/*.whl /output "$SOURCE_COMMIT"
+              chown "$OUTPUT_UID:$OUTPUT_GID" /output/*
+            '
+      - uses: actions/upload-artifact@v5
+        with:
+          name: offline-runtime-${{ matrix.arch }}
+          path: dist-offline/
+          compression-level: 0
+          if-no-files-found: error
+
+  verify:
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        ubuntu: ["20.04", "22.04", "24.04"]
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+          - ubuntu: "20.04"
+            image: ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214
+          - ubuntu: "22.04"
+            image: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+          - ubuntu: "24.04"
+            image: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: offline-runtime-${{ matrix.arch }}
+          path: dist-offline
+      - name: Test release candidates without network or system Python
+        env:
+          TEST_IMAGE: ${{ matrix.image }}
+          TEST_ARCH: ${{ matrix.arch }}
+        run: |
+          docker pull "$TEST_IMAGE"
+          mkdir -p offline-verification
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --user 1000:1000 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=1536m \
+            --volume "$PWD:/source:ro" --env "TEST_ARCH=$TEST_ARCH" \
+            "$TEST_IMAGE" bash -euc '
+              bash /source/tests/integration/offline_distribution.sh \
+                /source/dist-offline/*.tar.gz /source/dist-offline/*.sh "$TEST_ARCH"
+            ' | tee "$RUNNER_TEMP/offline-test.log"
+          tail -n 1 "$RUNNER_TEMP/offline-test.log" > offline-verification/report.txt
+          (cd dist-offline && sha256sum -- *.tar.gz *.sh) > offline-verification/SHA256SUMS
+      - uses: actions/upload-artifact@v5
+        with:
+          name: offline-verification-${{ matrix.ubuntu }}-${{ matrix.arch }}
+          path: offline-verification/
+          if-no-files-found: error
+
+  collect:
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: offline-*
+          path: offline-input
+      - name: Collect verified files for the six platform combinations
+        run: |
+          mkdir -p release-files
+          for arch in x86_64 aarch64; do
+            for ubuntu in 20.04 22.04 24.04; do
+              verified="$PWD/offline-input/offline-verification-$ubuntu-$arch"
+              (
+                cd "offline-input/offline-runtime-$arch"
+                sha256sum --strict --check "$verified/SHA256SUMS"
+                for file in *.tar.gz *.sh; do
+                  cp -- "$file" "../../release-files/${file/-linux-/-ubuntu$ubuntu-}"
+                done
+              )
+              cat "$verified/report.txt" >> release-files/verification.txt
+            done
+          done
+          (cd release-files && sha256sum -- *.tar.gz *.sh > SHA256SUMS)
+      - uses: actions/upload-artifact@v5
+        with:
+          name: offline-release-files
+          path: release-files/
+          compression-level: 0
+          if-no-files-found: error
+
+  attach:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: collect
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: offline-release-${{ inputs.release_tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: offline-release-files
+          path: release-files
+      - name: Attach files to the draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v?[0-9][0-9A-Za-z.+-]*$ ]]
+          cd release-files
+          sha256sum --strict --check SHA256SUMS
+          gh release view "$RELEASE_TAG" --json isDraft,assets > "$RUNNER_TEMP/release.json"
+          jq -e '.isDraft == true' "$RUNNER_TEMP/release.json" >/dev/null
+          mkdir -p "$RUNNER_TEMP/release-existing"
+          pending=()
+          for file in *.tar.gz *.sh SHA256SUMS verification.txt; do
+            if jq -e --arg name "$file" 'any(.assets[]; .name == $name)' \
+              "$RUNNER_TEMP/release.json" >/dev/null; then
+              gh release download "$RELEASE_TAG" --pattern "$file" --dir "$RUNNER_TEMP/release-existing"
+              cmp -- "$file" "$RUNNER_TEMP/release-existing/$file"
+            else
+              pending+=("$file")
+            fi
+          done
+          if (( ${#pending[@]} )); then
+            gh release upload "$RELEASE_TAG" "${pending[@]}"
+          fi

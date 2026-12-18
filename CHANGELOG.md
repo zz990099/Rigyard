@@ -4,6 +4,7 @@ This file records notable user-facing changes. Releases use semantic versioning 
 
 ## Unreleased
 
+- Add portable Rigyard archives and self-extracting installers for Ubuntu 20.04, 22.04 and 24.04 on x86_64 and aarch64.
 - Add ADB USB and SSH/SCP edge deployments with immutable plans, streamed logs and seven step types.
 - Add Avahi DNS-SD discovery, project script eligibility and explicit manual/device-ID selection.
 - Recheck selected device identity before execution; keep previews offline and preserve failure statuses.

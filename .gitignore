@@ -13,3 +13,5 @@ build/
 
 rigyard_logs/
 examples/edge-deployment/dist/
+
+dist-offline/
