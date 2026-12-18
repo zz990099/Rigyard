@@ -39,6 +39,12 @@ cd Rigyard
 python -m pip install .
 ```
 
+### Offline on Ubuntu
+
+Download the archive or self-extracting installer for your Ubuntu version and CPU architecture.
+See [offline installation](docs/installation.md#offline-on-ubuntu) for checksums, upgrades,
+and rollback.
+
 Verify with `rigyard --version`. See [installation and requirements](https://github.com/zz990099/Rigyard/blob/main/docs/installation.md)
 for feature dependencies, or [contributing](https://github.com/zz990099/Rigyard/blob/main/CONTRIBUTING.md) for development.
 

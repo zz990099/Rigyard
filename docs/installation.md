@@ -23,6 +23,53 @@ For editable installation and development checks, see the [contribution guide](.
 Verify the installation with `rigyard --version`, then follow [Getting started](getting-started.md).
 The command directory must be on `PATH` for `rigyard` and generated command aliases to be found.
 
+## Offline on Ubuntu
+
+| Ubuntu | CPU architectures | Formats |
+| --- | --- | --- |
+| 20.04, 22.04, 24.04 | x86_64 and aarch64 | Portable archive (`.tar.gz`) and installer (`.sh`) |
+
+Use `dpkg --print-architecture` on the destination to identify its user space. Ubuntu calls
+the architectures `amd64` and `arm64`, respectively. The package includes a standalone
+Python and the Rigyard dependencies. The host tools listed below apply to the features you use.
+
+Copy the selected file and `SHA256SUMS` from [GitHub Releases](https://github.com/zz990099/Rigyard/releases)
+to the offline machine. Replace `VERSION` in these examples with the published version:
+
+```bash
+sha256sum --ignore-missing --check SHA256SUMS
+tar -xzf rigyard-VERSION-ubuntu22.04-aarch64.tar.gz
+./rigyard-VERSION/bin/rigyard --version
+```
+
+For a user-level install or an upgrade, run the matching self-extracting installer:
+
+```bash
+bash rigyard-VERSION-ubuntu22.04-aarch64.sh
+rigyard --version
+```
+
+The installer stores each version under
+`${XDG_DATA_HOME:-$HOME/.local/share}/rigyard/versions/` and creates a stable
+`~/.local/bin/rigyard` command. For unattended installation use `--batch`. If
+`~/.local/bin` is missing from PATH, the interactive installer can add it to `~/.bashrc`.
+Use `--modify-path` to opt in in batch mode. To update the current terminal, run
+`export PATH="$HOME/.local/bin:$PATH"`. If another installation masks the command, the
+installer displays the resolved path.
+
+An upgrade stages and checks the new version before switching the command. Previous
+versions stay installed. Switch back with
+`bash rigyard-VERSION-ubuntu22.04-aarch64.sh --rollback PREVIOUS_VERSION`.
+Existing project aliases and systemd scenes use the interpreter they were configured with.
+Re-run `rigyard init -f <manifest>` or re-register a scene to switch it to the new version
+before removing an older runtime directory.
+
+For release maintainers, create a draft GitHub Release with a tag that matches the Rigyard
+version and points to a commit on `main`. Dispatch **Offline distribution** with that tag.
+All six offline matrix checks must pass before the workflow attaches the exact tested
+archives and installers, `SHA256SUMS` and the CI verification report. Publish the draft once its
+attachments are ready.
+
 ## Upgrading from 1.1
 
 To upgrade a PyPI installation in place, use the Python executable for your existing Rigyard installation:

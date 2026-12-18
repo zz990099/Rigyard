@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+version='@VERSION@'
+arch='@ARCH@'
+digest='@SHA256@'
+size='@SIZE@'
+
+fail() {
+    printf 'rigyard installer: %s\n' "$*" >&2
+    exit 1
+}
+
+usage() {
+    echo 'Usage: bash INSTALLER [--batch] [--modify-path | --no-modify-path] [--rollback VERSION]'
+}
+
+batch=false
+path_choice=ask
+rollback=
+while (( $# )); do
+    case "$1" in
+        --batch) batch=true ;;
+        --modify-path) path_choice=yes ;;
+        --no-modify-path) path_choice=no ;;
+        --rollback)
+            shift
+            [[ ${1:-} =~ ^[0-9][0-9A-Za-z.+-]*$ ]] || fail 'Specify an installed version'
+            rollback=$1
+            ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage >&2; fail "Unknown argument: $1" ;;
+    esac
+    shift
+done
+
+# This file is supplied by the host OS.
+. /etc/os-release
+case "${ID:-}:${VERSION_ID:-}" in
+    ubuntu:20.04|ubuntu:22.04|ubuntu:24.04) ;;
+    *) fail 'Supported hosts are Ubuntu 20.04, 22.04 and 24.04' ;;
+esac
+case "$(dpkg --print-architecture):$arch" in
+    amd64:x86_64|arm64:aarch64) ;;
+    *) fail "This installer requires $arch Ubuntu user space" ;;
+esac
+
+root=${XDG_DATA_HOME:-$HOME/.local/share}/rigyard
+cli="$HOME/.local/bin/rigyard"
+[[ $root == /* && $cli == /* ]] || fail 'HOME and XDG_DATA_HOME must be absolute paths'
+[[ ! -L $root && ! -L $root/versions && ! -L $root/.lock ]] || fail 'Unexpected link in installation directory'
+mkdir -p -- "$root/versions"
+exec 9>> "$root/.lock"
+flock 9
+
+if [[ -e $cli || -L $cli ]]; then
+    [[ -L $cli && $(readlink -- "$cli") == "$root/current/bin/rigyard" ]] \
+        || fail "Command already exists at $cli. Move it before installing."
+fi
+if [[ -e $root/current || -L $root/current ]]; then
+    [[ -L $root/current ]] || fail 'The current installation is not a symbolic link'
+    previous=$(readlink -- "$root/current")
+    [[ $previous =~ ^versions/[0-9][0-9A-Za-z.+-]*$ ]] \
+        || fail 'The current installation points outside the managed versions'
+fi
+
+stage=$(mktemp -d -- "$root/.install.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+check_runtime() {
+    local directory=$1 expected=$2 actual
+    [[ -d $directory && ! -L $directory && -x $directory/bin/rigyard ]] || return 1
+    actual=$("$directory/bin/rigyard" --version) && [[ $actual == "rigyard $expected" ]]
+}
+
+if [[ -n $rollback ]]; then
+    version=$rollback
+    target="$root/versions/$version"
+    [[ -f $target/.payload-sha256 ]] && check_runtime "$target" "$version" \
+        || fail "Cannot roll back to $version: no usable managed installation"
+else
+    target="$root/versions/$version"
+    tail -c "$size" -- "${BASH_SOURCE[0]}" > "$stage/runtime.tar.gz"
+    [[ $(stat -c '%s' -- "$stage/runtime.tar.gz") == "$size" ]] \
+        || fail 'Payload length verification failed'
+    printf '%s  %s\n' "$digest" "$stage/runtime.tar.gz" | sha256sum --check --status \
+        || fail 'Payload SHA-256 verification failed'
+
+    if [[ -e $target || -L $target ]]; then
+        [[ ! -L $target && -f $target/.payload-sha256 &&
+            $(< "$target/.payload-sha256") == "$digest" ]] && check_runtime "$target" "$version" \
+            || fail "Version $version already exists with different or unusable contents"
+    else
+        tar --extract --gzip --file "$stage/runtime.tar.gz" --directory "$stage" \
+            --no-same-owner --no-same-permissions
+        staged_runtime="$stage/rigyard-$version"
+        check_runtime "$staged_runtime" "$version" || fail 'Staged Rigyard failed its version check'
+        printf '%s\n' "$digest" > "$staged_runtime/.payload-sha256"
+        mv -T -- "$staged_runtime" "$target"
+    fi
+fi
+
+mkdir -p -- "${cli%/*}"
+ln -s -- "versions/$version" "$stage/current"
+# Expose a complete installation to both new and existing CLI invocations.
+mv -fT -- "$stage/current" "$root/current"
+if [[ ! -L $cli ]]; then
+    ln -sT -- "$root/current/bin/rigyard" "$cli"
+fi
+printf 'Rigyard %s is available at %s\n' "$version" "$cli"
+
+entry=${cli%/*}
+case ":$PATH:" in
+    *":$entry:"*) ;;
+    *)
+        if [[ $path_choice == ask && $batch == false && -t 0 ]]; then
+            read -r -p 'Add ~/.local/bin to PATH in ~/.bashrc? [y/N] ' answer || answer=
+            case "$answer" in y|Y|yes|YES) path_choice=yes ;; esac
+        fi
+        if [[ $path_choice == yes ]]; then
+            profile="$HOME/.bashrc"
+            marker='# >>> rigyard offline PATH >>>'
+            if [[ -L $profile || ( -e $profile && ! -f $profile ) ]]; then
+                printf 'Skipping update of non-regular file %s\n' "$profile" >&2
+            elif ! grep -Fqx -- "$marker" "$profile" 2>/dev/null; then
+                if ! {
+                    printf '\n%s\n' "$marker"
+                    cat <<'PATH_BLOCK'
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
+# <<< rigyard offline PATH <<<
+PATH_BLOCK
+                } >> "$profile"; then
+                    printf 'Could not update %s\n' "$profile" >&2
+                fi
+            fi
+        fi
+        ;;
+esac
+
+found=$(type -P rigyard || true)
+if [[ $found != "$cli" ]]; then
+    if [[ -n $found ]]; then
+        printf 'Your PATH currently resolves rigyard to %s\n' "$found" >&2
+    fi
+    printf '%s\n' 'For this shell, run: export PATH="$HOME/.local/bin:$PATH"'
+fi
+exit 0
