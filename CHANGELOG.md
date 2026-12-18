@@ -4,11 +4,33 @@ This file records notable user-facing changes. Releases use semantic versioning 
 
 ## Unreleased
 
-- Add portable Rigyard archives and self-extracting installers for Ubuntu 20.04, 22.04 and 24.04 on x86_64 and aarch64.
-- Add ADB USB and SSH/SCP edge deployments with immutable plans, streamed logs and seven step types.
-- Add Avahi DNS-SD discovery, project script eligibility and explicit manual/device-ID selection.
-- Recheck selected device identity before execution; keep previews offline and preserve failure statuses.
-- Add an edge deployment example and real SSH/SFTP and mDNS protocol integration checks.
+## 1.5.0 - 2026-12-18
+
+### Added
+
+- **Configuration-driven edge deployments over ADB USB and SSH/SCP.** Run a YAML-defined
+  workflow from `rigyard deploy` or the Deploy menu. Steps cover local and remote commands,
+  scripts, uploads, downloads, readiness checks, and reboot. Deployment previews work offline,
+  and execution records per-step logs and exit statuses. See the
+  [deployment guide](docs/features/deployments.md), [edge example](examples/edge-deployment/),
+  and [#28](https://github.com/zz990099/Rigyard/pull/28).
+- **Device discovery and script-based selection.** Enumerate ADB USB devices or discover SSH
+  endpoints through Avahi DNS-SD. Project-provided scripts can filter candidates and report
+  device identity, version, and status. Choose the target explicitly for discovered devices.
+  Rigyard rechecks the selected target before executing deployment steps. See the
+  [device guide](docs/features/devices.md) and [#28](https://github.com/zz990099/Rigyard/pull/28).
+- **Offline Ubuntu distributions.** Portable archives and self-extracting installers bundle
+  Python and Rigyard dependencies for Ubuntu 20.04, 22.04, and 24.04 on x86_64 and aarch64.
+  The installer supports user-level installation, atomic upgrades, and rollback. The offline
+  release workflow attaches the tested files, SHA-256 checksums, and a verification report.
+  See the [installation guide](docs/installation.md#offline-on-ubuntu) and
+  [#29](https://github.com/zz990099/Rigyard/pull/29).
+
+### Upgrade notes
+
+- The offline installer switches the main `rigyard` command. To move project aliases and
+  systemd autostart registrations to the new runtime, rerun `rigyard init -f <manifest>` and
+  re-register the affected scenes before removing the older runtime.
 
 ## 1.4.0 - 2026-12-10
 
