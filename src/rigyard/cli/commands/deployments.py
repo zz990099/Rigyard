@@ -52,7 +52,7 @@ def register_deployment_commands(commands: Any) -> None:
     discover.add_argument("--timeout-seconds", type=float, default=5)
     discover.add_argument("--format", choices=("json", "yaml"), default="yaml")
     add_resolution_arguments(discover)
-    discover.set_defaults(handler=_discover)
+    discover.set_defaults(handler=_discover, requires_project=lambda args: not args.provider)
 
 
 def _list(args: argparse.Namespace, _: argparse.ArgumentParser) -> int:

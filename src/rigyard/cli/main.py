@@ -97,7 +97,9 @@ def run(
                 args.values,
                 workspace_root=args.workspace_root,
             )
-        if args.command != "init" and not (args.command == "device" and args.provider):
+        requirement = getattr(args, "requires_project", True)
+        needs_project = requirement(args) if callable(requirement) else requirement
+        if needs_project:
             resolution = resolve_config(args.config_path)
             args.config_resolution = resolution
             args.config_path = resolution.config_path

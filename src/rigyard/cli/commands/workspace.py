@@ -42,7 +42,7 @@ def register_workspace_commands(commands: Any) -> None:
         action="store_true",
         help="do not create the command alias configured by the manifest",
     )
-    initialize.set_defaults(handler=_initialize)
+    initialize.set_defaults(handler=_initialize, requires_project=False)
 
     context = commands.add_parser(
         "context",
