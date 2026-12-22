@@ -106,7 +106,8 @@ initialize without creating it. The command directory must be writable and on `P
 prints its location and does not change shell startup files. The generated command does not contain
 a configuration path: it discovers the nearest current-or-parent workspace on every invocation, so
 one alias can serve multiple workspaces using the same Rigyard installation.
-See [Workspace initialization](../reference/cli.md#workspace-initialization).
+The manifest field is optional. Use `rigyard alias add NAME` to create the same installation-level
+alias without initializing a workspace. See [Command aliases](../reference/cli.md#command-aliases).
 
 ## Definition names
 

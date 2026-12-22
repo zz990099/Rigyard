@@ -23,6 +23,24 @@ For editable installation and development checks, see the [contribution guide](.
 Verify the installation with `rigyard --version`, then follow [Getting started](getting-started.md).
 The command directory must be on `PATH` for `rigyard` and generated command aliases to be found.
 
+## Custom command aliases
+
+Create, list, or remove a command alias without a project configuration:
+
+```bash
+rigyard alias add robot
+robot --version
+rigyard alias list
+rigyard alias remove robot
+```
+
+Aliases are executable wrappers installed in the running Rigyard installation's Python
+scripts directory. Rigyard prints the directory on creation. Ensure it is writable and
+on `PATH`. For an installation whose scripts directory is not on `PATH`, invoke the
+alias by its full path or add the directory to your environment. Rigyard does not modify
+shell startup files. Each alias uses the interpreter of that installation and can be
+shared by several workspaces. See the [CLI reference](reference/cli.md#command-aliases).
+
 ## Offline on Ubuntu
 
 | Ubuntu | CPU architectures | Formats |
@@ -61,8 +79,10 @@ An upgrade stages and checks the new version before switching the command. Previ
 versions stay installed. Switch back with
 `bash rigyard-VERSION-ubuntu22.04-aarch64.sh --rollback PREVIOUS_VERSION`.
 Existing project aliases and systemd scenes use the interpreter they were configured with.
-Re-run `rigyard init -f <manifest>` or re-register a scene to switch it to the new version
-before removing an older runtime directory.
+Re-create aliases with `rigyard alias add NAME` in the new installation, or rerun
+`rigyard init -f <manifest>`. Re-register scenes to switch them to the new version
+before removing an older runtime directory. The installer exposes the main `rigyard` command
+in `~/.local/bin`; generated aliases remain in the selected runtime's scripts directory.
 
 For release maintainers, create a draft GitHub Release with a tag that matches the Rigyard
 version and points to a commit on `main`. Dispatch **Offline distribution** with that tag.
@@ -93,7 +113,7 @@ legacy_python="${XDG_DATA_HOME:-$HOME/.local/share}/rigyard/venv/bin/python"
 ```
 
 If you install into a different Python instead, put its command directory on `PATH` and run
-`rigyard init -f <manifest>` from your workspace to create its project alias. Re-register any
+`rigyard alias add NAME` or initialize your workspace to create its alias. Re-register any
 systemd scenes with the new installation so their services use the new Python executable.
 
 ## External tools

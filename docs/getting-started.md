@@ -56,6 +56,13 @@ simulation later, follow the example README's image build and container setup st
 
 ## 5. Bind a workspace
 
+You can create a custom command from any directory, independently of a project:
+
+```bash
+rigyard alias add robot
+robot --help
+```
+
 When the everyday working directory differs from the configuration directory, run this command from the working directory:
 
 ```bash
@@ -75,10 +82,11 @@ xxxbot validate
 rigyard init -f examples/robot-development/rigyard.yaml --no-alias --force
 ```
 
-Remove the configured alias when it is no longer needed:
+List aliases or remove one by name from any directory. Omit the name to remove the alias configured by the active project:
 
 ```bash
-rigyard alias remove
+rigyard alias list
+rigyard alias remove robot
 ```
 
 Continue with the [configuration overview](configuration/index.md) or select a [core feature](index.md#core-features).

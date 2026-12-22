@@ -18,7 +18,7 @@ The GIF shows the real interactive menu after running `rigyard`. See
 - Register existing scenarios for systemd boot startup.
 - Discover edge devices and deploy through ADB USB or SSH with project-defined eligibility scripts.
 - Reuse configuration with variables, string templates, and interactive runtime values.
-- Bind workspaces and use project command aliases.
+- Bind workspaces and manage installation-level command aliases.
 
 ## Installation
 
@@ -47,6 +47,13 @@ and rollback.
 
 Verify with `rigyard --version`. See [installation and requirements](https://github.com/zz990099/Rigyard/blob/main/docs/installation.md)
 for feature dependencies, or [contributing](https://github.com/zz990099/Rigyard/blob/main/CONTRIBUTING.md) for development.
+
+Optionally create your own command name from any directory, before initializing a project:
+
+```bash
+rigyard alias add robot
+robot --help
+```
 
 ## Quick start
 
