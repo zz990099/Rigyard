@@ -54,6 +54,10 @@ class ProcessResult:
         )
 
 
+class ProcessStartError(DeviceExecutionError):
+    """The command did not start, so it could not make changes."""
+
+
 class ProcessExecutor(Protocol):
     def run(
         self,
@@ -98,7 +102,7 @@ class BoundedProcessExecutor:
                 start_new_session=True,
             )
         except OSError as exc:
-            raise DeviceExecutionError(f"cannot start {command[0]}: {exc}") from exc
+            raise ProcessStartError(f"cannot start {command[0]}: {exc}") from exc
         assert (
             process.stdin is not None and process.stdout is not None and process.stderr is not None
         )

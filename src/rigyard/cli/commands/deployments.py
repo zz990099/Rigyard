@@ -4,22 +4,21 @@ from __future__ import annotations
 
 import argparse
 import json
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 
-from ...application.deployments import PrepareDeploymentUseCase
+from ...application.deployments import DeployUseCase, PrepareDeploymentUseCase
 from ...config.catalog import DefinitionCatalog
 from ...config.loader import load_config
-from ...deployments.planner import bind, preview
-from ...deployments.service import DeploymentService, ensure_execution_terminal
+from ...deployments.planner import preview
 from ...devices.assembly import discovery_providers, discovery_service, transport_factory
-from ...devices.models import DiscoverySpec, TargetBinding
-from ...devices.selection import select
+from ...devices.models import DiscoverySpec
 from ...errors import DeviceExecutionError, SchemaValidationError
 from ...execution.process import BoundedProcessExecutor, Deadline
-from ..common import emit
+from ..common import emit, stream_process_output
 from .parameters import add_resolution_arguments, resolution_request
 
 
@@ -105,38 +104,29 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.dry_run:
         emit(preview(prepared), "yaml", stream=args.output)
         return 0
-    ensure_execution_terminal(prepared, interactive=request.interactive)
     executor = BoundedProcessExecutor(prepared.host_environment)
-    discovered = discovery_service(executor).discover(
-        prepared.target, prepared.probing, prepared.probe
-    )
-    emit(discovered.model_dump(), "yaml", stream=args.output)
-    chosen = select(
-        discovered,
-        prepared.target,
+    deployment = DeployUseCase(discovery_service, transport_factory, executor)
+    display = partial(print, file=args.output)
+    plan, discovered = deployment.discover_and_bind(
+        prepared,
+        request,
+        display=display,
+        show_discovery=lambda result: emit(result.model_dump(), "yaml", stream=args.output),
         device_id=args.device,
         candidate_id=args.candidate,
-        interactive=request.interactive,
-        input_fn=args.input_fn,
-        display=lambda text: print(text, file=args.output),
     )
-    plan = bind(
-        prepared, TargetBinding(target=prepared.target, observation=chosen, probe=prepared.probe)
+    emit(
+        {"deployment": prepared.name, "selected": plan.binding.observation.model_dump()},
+        "yaml",
+        stream=args.output,
     )
-    emit({"deployment": prepared.name, "selected": chosen.model_dump()}, "yaml", stream=args.output)
-
-    def output(channel: str, chunk: bytes) -> None:
-        stream = args.error if channel == "stderr" else args.output
-        stream.write(chunk.decode("utf-8", errors="replace"))
-        stream.flush()
-
-    service = DeploymentService(
-        transport_factory(executor),
-        executor,
-        display=lambda text: print(text, file=args.output),
-        output=output,
+    result = deployment.execute(
+        plan,
+        discovered,
+        request,
+        display=display,
+        output=stream_process_output(args.output, args.error),
     )
-    result = service.execute(plan, discovered, interactive=request.interactive)
     emit(result.model_dump(), "yaml", stream=args.output)
     if result.status != "succeeded":
         raise DeviceExecutionError(f"deployment {result.phase}: {result.error}")

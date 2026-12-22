@@ -13,6 +13,19 @@ import yaml
 from .style import Line, Style
 
 
+def stream_process_output(
+    output: TextIO, error: TextIO | None = None
+) -> Callable[[str, bytes], None]:
+    """Display deployment output as it is logged by the execution service."""
+
+    def write(channel: str, chunk: bytes) -> None:
+        stream = error if channel == "stderr" and error is not None else output
+        stream.write(chunk.decode("utf-8", errors="replace"))
+        stream.flush()
+
+    return write
+
+
 def say(
     style: Style,
     message: str,

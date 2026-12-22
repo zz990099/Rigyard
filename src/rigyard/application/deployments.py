@@ -3,22 +3,29 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 
 from ..config.catalog import DefinitionCatalog
 from ..deployments.models import (
+    DeploymentPlan,
     DeploymentResolution,
+    DeploymentResult,
     DeploymentSpec,
     DeploymentTemplate,
     PreparedDeployment,
     PreparedTarget,
 )
-from ..deployments.planner import choose_profile, prepare, prepare_target
+from ..deployments.planner import bind, choose_profile, prepare, prepare_target
+from ..deployments.service import DeploymentService, ensure_execution_terminal
 from ..deployments.templates import DeploymentRenderer
-from ..devices.models import TargetSpec
+from ..devices.discovery import DiscoveryService, TransportFactory
+from ..devices.models import DiscoveryResult, TargetBinding, TargetSpec
+from ..devices.selection import select
 from ..errors import ResolutionError
+from ..execution.process import ProcessExecutor, Sink
 from ..parameters.sources import DynamicSources
 from ..parameters.templates import TemplateContext
 from .parameters import resolve_template
@@ -116,3 +123,57 @@ class PrepareDeploymentUseCase:
                 else None,
             }
         )
+
+
+class DeployUseCase:
+    """Share discovery, binding and execution while the caller controls confirmation."""
+
+    def __init__(
+        self,
+        discovery: Callable[[ProcessExecutor], DiscoveryService],
+        factory: Callable[[ProcessExecutor], TransportFactory],
+        executor: ProcessExecutor,
+    ) -> None:
+        self.discovery = discovery
+        self.factory = factory
+        self.executor = executor
+
+    def discover_and_bind(
+        self,
+        prepared: PreparedDeployment,
+        request: ResolutionRequest,
+        *,
+        display: Callable[[str], None],
+        show_discovery: Callable[[DiscoveryResult], None],
+        device_id: str | None = None,
+        candidate_id: str | None = None,
+    ) -> tuple[DeploymentPlan, DiscoveryResult]:
+        ensure_execution_terminal(prepared, interactive=request.interactive)
+        found = self.discovery(self.executor).discover(
+            prepared.target, prepared.probing, prepared.probe
+        )
+        show_discovery(found)
+        chosen = select(
+            found,
+            prepared.target,
+            device_id=device_id,
+            candidate_id=candidate_id,
+            interactive=request.interactive,
+            input_fn=request.input_fn,
+            display=display,
+        )
+        binding = TargetBinding(target=prepared.target, observation=chosen, probe=prepared.probe)
+        return bind(prepared, binding), found
+
+    def execute(
+        self,
+        plan: DeploymentPlan,
+        found: DiscoveryResult,
+        request: ResolutionRequest,
+        *,
+        display: Callable[[str], None],
+        output: Sink,
+    ) -> DeploymentResult:
+        return DeploymentService(
+            self.factory(self.executor), self.executor, display=display, output=output
+        ).execute(plan, found, interactive=request.interactive)

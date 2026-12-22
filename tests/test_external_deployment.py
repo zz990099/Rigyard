@@ -101,7 +101,7 @@ def test_terminal_precheck_is_only_for_execution(tmp_path, monkeypatch):
 # Run the actual device services and parser. The fake Avahi command is the only
 # discovery substitute. Factories would fail even if no SSH command ran.
 _CLI = """
-import os, sys, termios
+import os, signal, sys, termios
 from rigyard.cli.main import run
 from rigyard.cli.commands import deployments
 from rigyard.devices import assembly
@@ -114,7 +114,9 @@ def no_transport(*args, **kwargs):
 assembly.transport_factory = deployments.transport_factory = no_transport
 with open("/dev/tty", "rb", buffering=0) as tty:
     flags = termios.tcgetattr(tty)
+    handler = signal.getsignal(signal.SIGTERM)
     code = run(sys.argv[1:])
+    assert signal.getsignal(signal.SIGTERM) == handler
     assert os.tcgetpgrp(tty.fileno()) == os.getpgrp()
     assert termios.tcgetattr(tty) == flags
     print("terminal restored", flush=True)
@@ -227,18 +229,19 @@ print("script completed")
     [
         ("exit", "exit 255"),
         ("interrupt", "interrupted"),
+        ("terminate", "terminated"),
         ("timeout", "timeout"),
         ("suspend", "terminal step suspended"),
     ],
 )
 def test_external_step_failure_restores_terminal(tmp_path, run_terminal, exit_case, reason):
     script = """
-import signal, sys, termios, time
+import os, signal, sys, termios, time
 # Leave echo disabled to simulate interruption during a password prompt.
 flags = termios.tcgetattr(0)
 flags[3] &= ~termios.ECHO
 termios.tcsetattr(0, termios.TCSANOW, flags)
-print("waiting", flush=True)
+print(f"waiting:{os.getpid()}", flush=True)
 if sys.argv[1] == "exit":
     sys.exit(255)
 if sys.argv[1] == "suspend":
@@ -247,10 +250,15 @@ time.sleep(30)
 """
     timeout = 1.5 if exit_case == "timeout" else 10
     with run_terminal([sys.executable, "-c", script, exit_case], timeout=timeout) as console:
-        console.expect(b"waiting")
+        console.expect(b"waiting:")
         if exit_case == "interrupt":
             console.send(b"\x03")
+        elif exit_case == "terminate":
+            os.kill(console.pid, signal.SIGTERM)
         assert console.wait() == 4
+        step_pid = int(bytes(console.output).split(b"waiting:", 1)[1].splitlines()[0])
+        with pytest.raises(ProcessLookupError):
+            os.kill(step_pid, 0)
     result = json.loads(next(tmp_path.rglob("result.json")).read_text())
     assert result["phase"] == "script"
     assert reason in result["error"]

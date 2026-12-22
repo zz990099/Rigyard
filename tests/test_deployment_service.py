@@ -163,7 +163,7 @@ def test_changed_upload_and_missing_snapshot_are_not_executed(tmp_path):
     )
     artifact.write_text("after")
     result = DeploymentService(factory, executor).execute(plan, found)
-    assert result.status == "unknown" and "changed" in result.error and not destination.exists()
+    assert result.status == "failed" and "changed" in result.error and not destination.exists()
 
 
 def test_executor_rejects_mismatched_binding(tmp_path):
@@ -317,3 +317,15 @@ def test_reboot_stops_on_permanent_reconnection_failure(tmp_path):
 
     with pytest.raises(DeviceExecutionError, match="Host key verification failed"):
         service._reboot(WrongHost([OLD]), plan, Deadline.after(1))
+
+
+@pytest.mark.parametrize(
+    "command,code", [(["/bin/sh", "-c", "exit 255"], 255), (["/missing"], None)]
+)
+def test_local_exit_and_start_failure_are_definite(tmp_path, command, code):
+    plan, factory, executor, found = setup(
+        tmp_path, [{"id": "local", "type": "local", "command": command}]
+    )
+    result = DeploymentService(factory, executor).execute(plan, found)
+    assert result.status == result.steps[0].status == "failed"
+    assert result.steps[0].returncode == code
