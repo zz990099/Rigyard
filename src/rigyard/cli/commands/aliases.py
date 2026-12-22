@@ -5,7 +5,11 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from ...aliases import create_environment_alias, remove_environment_alias
+from ...aliases import (
+    create_environment_alias,
+    list_environment_aliases,
+    remove_environment_alias,
+)
 from ...config.loader import load_config
 from ...errors import WorkspaceError
 from ..common import print_fields
@@ -18,6 +22,8 @@ def register_alias_commands(commands: Any) -> None:
     add.add_argument("name", metavar="NAME", help="alias name")
     add.add_argument("--force", action="store_true", help="replace an existing file or link")
     add.set_defaults(handler=_add_alias, requires_project=False)
+    listing = actions.add_parser("list", help="list aliases in the current installation")
+    listing.set_defaults(handler=_list_aliases, requires_project=False)
     remove = actions.add_parser("remove", help="remove a Rigyard-generated alias")
     remove.add_argument(
         "name",
@@ -58,4 +64,19 @@ def _remove_alias(args: argparse.Namespace, _: argparse.ArgumentParser) -> int:
         else f"Command alias already absent: {result.path}"
     )
     print_fields(args.style, (message,), stream=args.output)
+    return 0
+
+
+def _list_aliases(args: argparse.Namespace, _: argparse.ArgumentParser) -> int:
+    result = list_environment_aliases()
+    fields = [f"Command directory: {result.directory}"]
+    if result.aliases:
+        width = max(len("NAME"), *(len(alias.name) for alias in result.aliases))
+        fields.extend(("", f"{'NAME':<{width}}  PATH"))
+        fields.extend(f"{alias.name:<{width}}  {alias.path}" for alias in result.aliases)
+    else:
+        fields.extend(("", "No Rigyard command aliases found."))
+    print_fields(args.style, fields, stream=args.output)
+    for path in result.unreadable:
+        print(f"Warning: could not inspect command file: {path}", file=args.error)
     return 0
