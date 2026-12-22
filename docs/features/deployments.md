@@ -164,12 +164,13 @@ real reboot and production service readiness require on-device acceptance in the
 ## External connection checks and interactive scripts
 
 Choose `connection_check: external` when a local deployment script manages SSH
-authentication and every deployment action. This mode supports SSH targets
-discovered through mDNS with manual selection. Rigyard binds the selected
-endpoint without opening an SSH connection or running a remote probe. All
-steps must be `local`. Set credentials, identity files, SSH client configuration
-and host key policy in the script. A non-interactive run can still select an
-endpoint explicitly with `--candidate`.
+authentication and every deployment action. An SSH target can use mDNS with manual selection
+or an explicit `host` (a fixed value or a runtime input prompt). Rigyard binds the endpoint
+without opening an SSH connection or running a remote probe. All steps must be `local`.
+Set credentials, identity files, SSH client configuration and host key policy in the script.
+Use `--candidate` to select a discovered endpoint in a non-interactive run. An explicit
+`host` already selects the endpoint. Set `port` when a script requires `${DEPLOY_TARGET_PORT}`
+and the target uses an explicit `host`.
 
 ```yaml
 targets:

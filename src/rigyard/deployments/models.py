@@ -185,12 +185,16 @@ class DeploymentResolution:
     context: TemplateContext
 
 
-class PreparedDeployment(FrozenModel):
-    name: str
-    target_name: str
+class PreparedTarget(FrozenModel):
     target: TargetSpec
     probing: ProbingSpec
     probe: ScriptSnapshot | None = None
+    host_environment: Mapping[str, str] = Field(default_factory=dict, exclude=True, repr=False)
+
+
+class PreparedDeployment(PreparedTarget):
+    name: str
+    target_name: str
     steps: tuple[PlannedStep, ...]
     run_id: str
     log_dir: str
@@ -198,7 +202,6 @@ class PreparedDeployment(FrozenModel):
     resolution: InstanceOf[DeploymentResolution] | None = Field(
         default=None, exclude=True, repr=False
     )
-    host_environment: Mapping[str, str] = Field(default_factory=dict, exclude=True, repr=False)
 
 
 class DeploymentPlan(FrozenModel):

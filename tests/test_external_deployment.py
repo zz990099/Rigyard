@@ -2,6 +2,7 @@
 
 import contextlib
 import errno
+import io
 import json
 import os
 import pty
@@ -33,7 +34,6 @@ USER = "${DEPLOY_TARGET_USER}"
 @pytest.mark.parametrize(
     "target,step",
     [
-        ({**TARGET, "discovery": None, "host": "example.com"}, {}),
         ({**TARGET, "transport": "adb", "discovery": {"provider": "adb-usb"}}, {}),
         ({**TARGET, "selection": {"strategy": "script", "script": {"path": "probe.sh"}}}, {}),
         ({**TARGET, "identity_file": "identity"}, {}),
@@ -255,3 +255,47 @@ time.sleep(30)
     assert result["phase"] == "script"
     assert reason in result["error"]
     assert result["status"] == ("failed" if exit_case == "exit" else "unknown")
+
+
+@pytest.mark.parametrize("prompt", [False, True])
+def test_external_explicit_endpoint(tmp_path, monkeypatch, prompt):
+    from rigyard.devices import assembly
+
+    host = "192.0.2.55"
+    target = {**TARGET, "port": 2202}
+    del target["discovery"]
+    target["host"] = {"prompt": {"mode": "input", "message": "Host?"}} if prompt else host
+    observed = tmp_path / "endpoint"
+    config = project(
+        tmp_path,
+        {
+            "targets": {"lan": target},
+            "log_dir": str(tmp_path / "logs"),
+            "steps": [
+                {
+                    "id": "report",
+                    "type": "local",
+                    "command": [
+                        sys.executable,
+                        "-c",
+                        "import sys; from pathlib import Path; "
+                        "Path(sys.argv[1]).write_text(' '.join(sys.argv[2:]))",
+                        str(observed),
+                        ADDRESS,
+                        PORT,
+                        USER,
+                    ],
+                }
+            ],
+        },
+    )
+    monkeypatch.setattr(assembly, "transport_factory", lambda *_: forbidden)
+    monkeypatch.setattr(deployments, "transport_factory", lambda *_: forbidden)
+    if prompt:
+        from rigyard.cli.main import run
+
+        code = run(["--config", str(config), *RUN], stdin=io.StringIO(f"{host}\n"))
+    else:
+        code, _, _ = call(config, *RUN, "--non-interactive")
+    assert code == 0
+    assert observed.read_text() == f"{host} 2202 robot"

@@ -33,10 +33,10 @@ def test_validate_inspect_resolve_dry_run_and_listing(tmp_path, monkeypatch):
 
 
 def test_raw_device_discovery_does_not_require_manifest(tmp_path, monkeypatch):
-    from rigyard.cli.commands import deployments as module
+    from rigyard.providers.adb.discovery import AdbDiscovery
 
     item = Candidate.create(Endpoint(transport="adb", address="unit"), "adb-usb")
-    monkeypatch.setattr(module.AdbDiscovery, "discover", lambda *_: (item,))
+    monkeypatch.setattr(AdbDiscovery, "discover", lambda *_: (item,))
     code, out, err = call(
         tmp_path / "nonexistent", "device", "discover", "--provider", "adb-usb", "--format", "json"
     )
@@ -143,3 +143,38 @@ def test_deployment_menu_one_shot(tmp_path, monkeypatch):
     menu = MenuApp(MenuIO(TTYBuffer("7\n1\n1\n\n"), output))
     assert menu.run(config) == 0
     assert "Deploy…" in output.getvalue() and "succeeded" in output.getvalue()
+
+
+def test_target_only_discovery_does_not_prepare_steps(tmp_path):
+    config = project(
+        tmp_path,
+        {
+            "targets": {"lan": {"transport": "ssh", "host": "robot.local"}},
+            "steps": [
+                {"id": "deploy", "type": "script", "path": "missing.sh"},
+                {
+                    "id": "unresolved",
+                    "type": "local",
+                    "command": ["echo"],
+                    "environment": {
+                        "VALUE": {"prompt": {"mode": "input", "message": "Runtime-only value"}}
+                    },
+                },
+            ],
+        },
+    )
+    code, output, error = call(
+        config, "device", "discover", "--deployment", "app", "--non-interactive", "--format", "json"
+    )
+    assert code == 0, error
+    assert json.loads(output)["results"][0]["candidate"]["endpoint"]["address"] == "robot.local"
+    code, _, error = call(
+        config,
+        "deploy",
+        "run",
+        "app",
+        "--non-interactive",
+        "--set",
+        "deployments.app.steps.1.environment.VALUE=provided",
+    )
+    assert code == 3 and "missing.sh" in error
