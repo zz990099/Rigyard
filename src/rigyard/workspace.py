@@ -130,7 +130,14 @@ def initialize_workspace(
         )
         atomic_write(marker, payload)
 
-    alias_result = apply_environment_alias(alias_plan) if alias_plan is not None else None
+    try:
+        alias_result = apply_environment_alias(alias_plan) if alias_plan is not None else None
+    except WorkspaceError as exc:
+        if binding_changed:
+            raise WorkspaceError(
+                f"workspace binding written to {marker}, but alias creation failed: {exc}"
+            ) from exc
+        raise
     return WorkspaceInitialization(
         workspace_root,
         manifest_path,

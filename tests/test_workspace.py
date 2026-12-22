@@ -542,3 +542,26 @@ def test_alias_remove_requires_a_name_when_none_is_configured(
 
     assert run(["alias", "remove"]) == 2
     assert "pass an alias name" in capsys.readouterr().err
+
+
+def test_init_collision_leaves_new_workspace_unbound(tmp_path, monkeypatch, environment_scripts):
+    manifest = project(tmp_path / "work")
+    monkeypatch.chdir(manifest.parent)
+    (environment_scripts / "robot").write_text("keep")
+    assert run(["init", "-f", str(manifest), "--alias", "robot"]) == 2
+    assert not (manifest.parent / ".rigyard").exists()
+
+
+def test_init_reports_partial_success_on_alias_write_failure(
+    tmp_path, monkeypatch, capsys, environment_scripts
+):
+    manifest = project(tmp_path / "work")
+    monkeypatch.chdir(manifest.parent)
+
+    def denied(*args, **kwargs):
+        raise WorkspaceError("permission denied")
+
+    monkeypatch.setattr(alias_module, "atomic_write", denied)
+    assert run(["init", "-f", str(manifest), "--alias", "robot"]) == 2
+    assert (manifest.parent / ".rigyard/context.yaml").is_file()
+    assert "workspace binding written" in capsys.readouterr().err

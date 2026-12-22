@@ -11,7 +11,7 @@ from ...aliases import (
     remove_environment_alias,
 )
 from ...config.loader import load_config
-from ...errors import WorkspaceError
+from ...errors import ConfigIOError, WorkspaceError
 from ..common import print_fields
 
 
@@ -51,7 +51,12 @@ def _add_alias(args: argparse.Namespace, _: argparse.ArgumentParser) -> int:
 def _remove_alias(args: argparse.Namespace, _: argparse.ArgumentParser) -> int:
     name = args.name
     if name is None:
-        config = load_config(args.config_path, workspace_root=args.workspace_root)
+        try:
+            config = load_config(args.config_path, workspace_root=args.workspace_root)
+        except ConfigIOError as exc:
+            raise WorkspaceError(
+                f"{exc}. To remove by name, use rigyard alias remove NAME"
+            ) from exc
         name = config.workspace.command_alias
     if name is None:
         raise WorkspaceError(
