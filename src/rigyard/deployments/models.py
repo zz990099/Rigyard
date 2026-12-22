@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, InstanceOf, model_validator
 
 from ..devices.models import (
     NAME,
@@ -22,6 +23,8 @@ from ..devices.models import (
     validate_strings,
 )
 from ..immutable import FrozenModel
+from ..parameters.context import ResolvedContext
+from ..parameters.templates import TemplateContext
 
 StepType = Literal["local", "run", "script", "upload", "download", "wait_ready", "reboot"]
 
@@ -148,6 +151,14 @@ class PlannedStep(FrozenModel):
     source_sha256: str | None = None
 
 
+@dataclass(frozen=True)
+class DeploymentResolution:
+    steps: tuple[StepTemplate, ...]
+    prefix: str
+    parameters: ResolvedContext
+    context: TemplateContext
+
+
 class PreparedDeployment(FrozenModel):
     name: str
     target_name: str
@@ -158,6 +169,9 @@ class PreparedDeployment(FrozenModel):
     run_id: str
     log_dir: str
     source_file: str
+    resolution: InstanceOf[DeploymentResolution] | None = Field(
+        default=None, exclude=True, repr=False
+    )
     host_environment: Mapping[str, str] = Field(default_factory=dict, exclude=True, repr=False)
 
 

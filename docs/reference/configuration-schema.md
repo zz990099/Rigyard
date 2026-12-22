@@ -249,3 +249,7 @@ program options and the workspace-relative log directory.
 steps, optional default_target, probing/defaults/log_dir settings. Exact target, script protocol
 and step fields are documented in [devices](../features/devices.md) and
 [deployments](../features/deployments.md). Only manual/script selection strategies are valid.
+
+[Selected device templates](../features/deployments.md#selected-device-templates) are
+available after selection in step environment values, script arguments and command
+arguments after the executable. They require no additional YAML keys.

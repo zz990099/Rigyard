@@ -45,9 +45,15 @@ def select(
     if not interactive:
         raise ResolutionError("explicit --device or --candidate required; no automatic selection")
     for index, item in enumerate(eligible, 1):
+        endpoint = item.candidate.endpoint
+        address = endpoint.address
+        if endpoint.port is not None:
+            if ":" in address and not address.startswith("["):
+                address = f"[{address}]"
+            address = f"{address}:{endpoint.port}"
         display(
             f"{index}) {item.device_id or item.candidate.candidate_id} "
-            f"{item.name or ''} {item.candidate.endpoint.address} {dict(item.metadata)!r}"
+            f"{item.name or ''} {address} {dict(item.metadata)!r}"
         )
     answer = input_fn("Select device [1-" + str(len(eligible)) + "] (0 cancels): ").strip()
     if answer.isdigit() and 1 <= int(answer) <= len(eligible):

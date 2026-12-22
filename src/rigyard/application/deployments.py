@@ -7,11 +7,17 @@ from dataclasses import replace
 from types import MappingProxyType
 
 from ..config.catalog import DefinitionCatalog
-from ..deployments.models import DeploymentSpec, DeploymentTemplate, PreparedDeployment
+from ..deployments.models import (
+    DeploymentResolution,
+    DeploymentSpec,
+    DeploymentTemplate,
+    PreparedDeployment,
+)
 from ..deployments.planner import choose_profile, prepare
+from ..deployments.templates import DeploymentRenderer
 from ..errors import ResolutionError
 from ..parameters.sources import DynamicSources
-from ..parameters.templates import StringTemplateRenderer, TemplateContext
+from ..parameters.templates import TemplateContext
 from .parameters import resolve_template
 from .project import project_context
 from .requests import ResolutionRequest
@@ -49,16 +55,22 @@ class PrepareDeploymentUseCase:
         selected = match.value.model_copy(
             update={"targets": {profile: match.value.targets[profile]}}
         )
-        spec, _ = resolve_template(
+        renderer = DeploymentRenderer(context, match.prefix)
+        spec, resolved = resolve_template(
             project.config,
             selected,
             request,
             match.prefix,
             DeploymentSpec,
-            StringTemplateRenderer(context),
+            renderer,
             sources=self.sources,
             environment=project.environment,
         )
         return prepare(name, profile, spec, match.source_path, run_id).model_copy(
-            update={"host_environment": project.environment}
+            update={
+                "host_environment": project.environment,
+                "resolution": DeploymentResolution(selected.steps, match.prefix, resolved, context)
+                if renderer.used
+                else None,
+            }
         )

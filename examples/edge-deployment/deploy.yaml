@@ -50,6 +50,9 @@ robot-app:
       type: script
       path: ${SOURCE_DIR}/scripts/install.sh
       args: ["/var/tmp/rigyard/${DEPLOY_RUN_ID}", '${RELEASE}', '${DEPLOY_RUN_ID}']
+      environment:
+        DEVICE_ADDRESS: "${DEPLOY_TARGET_ADDRESS}"
+        DEVICE_ID: "${DEPLOY_TARGET_DEVICE_ID}"
       timeout_seconds: 300
     - id: ready
       type: wait_ready

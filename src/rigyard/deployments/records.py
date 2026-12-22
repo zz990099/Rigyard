@@ -12,7 +12,7 @@ from typing import Any
 from ..devices.models import DiscoveryResult
 from ..errors import DeviceExecutionError
 from .models import DeploymentPlan, DeploymentResult
-from .planner import preview
+from .planner import bound_preview
 
 
 @contextmanager
@@ -29,14 +29,7 @@ class RunRecords:
         self.path = Path(prepared.log_dir) / prepared.name / prepared.run_id
         self.path.mkdir(parents=True, exist_ok=False)
         self.lock = threading.Lock()
-        self.write(
-            "plan.json",
-            {
-                **preview(prepared),
-                "executable": True,
-                "binding": plan.binding.observation.model_dump(),
-            },
-        )
+        self.write("plan.json", bound_preview(plan))
         if discovery is not None:
             self.write("discovery.json", discovery.model_dump())
         self.event("run_started", deployment=prepared.name, run_id=prepared.run_id)

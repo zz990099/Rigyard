@@ -365,7 +365,7 @@ class MenuApp:
 
     def _deploy_menu(self, session: MenuSession) -> None:
         from ...application.deployments import PrepareDeploymentUseCase
-        from ...deployments.planner import bind, preview
+        from ...deployments.planner import bind, bound_preview
         from ...deployments.service import DeploymentService
         from ...devices.assembly import discovery_service, transport_factory
         from ...devices.models import TargetBinding
@@ -402,7 +402,7 @@ class MenuApp:
             prepared,
             TargetBinding(target=prepared.target, observation=chosen, probe=prepared.probe),
         )
-        emit(preview(prepared), "yaml", stream=self.io.output)
+        emit(bound_preview(plan), "yaml", stream=self.io.output)
         if not self.io.confirm("Deploy to this selected device now?", default=True):
             return
         result = DeploymentService(

@@ -37,6 +37,8 @@ class DeploymentService:
         self, plan: DeploymentPlan, discovery: DiscoveryResult | None = None
     ) -> DeploymentResult:
         prepared, binding = plan.prepared, plan.binding
+        if prepared.resolution is not None:
+            raise DeviceExecutionError("deployment steps require target binding")
         if binding.observation.status != "eligible" or binding.target != prepared.target:
             raise DeviceExecutionError("unverified or mismatched deployment binding")
         if binding.probe != prepared.probe:

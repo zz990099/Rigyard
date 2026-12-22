@@ -162,3 +162,8 @@ environment:
 
 Deployment templates additionally accept `${DEPLOY_RUN_ID}`, generated once per prepared deployment.
 Probe and installation script bodies remain literal; use args/environment for their inputs.
+
+Deployment step arguments and environment values also support
+[selected device templates](../features/deployments.md#selected-device-templates)
+such as `${DEPLOY_TARGET_ADDRESS}` and `${DEPLOY_TARGET_PORT}`. Selection supplies
+these values after ordinary prompt resolution. Offline previews keep them symbolic.

@@ -59,6 +59,52 @@ robot-app:
 
 See [devices](devices.md) for discovery, script selection and connection fields.
 
+## Selected device templates
+
+Use the same device for every step. For example, add these steps to an SSH deployment
+using [mDNS discovery](devices.md) that announces a port:
+
+```yaml
+steps:
+  - id: package
+    type: local
+    command: [bash, "${SOURCE_DIR}/package.sh", "--host", "${DEPLOY_TARGET_ADDRESS}"]
+    environment:
+      DEVICE_PORT: "${DEPLOY_TARGET_PORT}"
+  - id: verify
+    type: script
+    path: "${SOURCE_DIR}/verify.sh"
+    args: ["${DEPLOY_TARGET_ADDRESS}", "${DEPLOY_TARGET_PORT}"]
+```
+
+Selecting `192.0.2.2:2202` passes `--host 192.0.2.2` and `DEVICE_PORT=2202` to the
+local script. The remote script receives `192.0.2.2` and `2202` as separate arguments.
+Use quoted positional parameters or environment values in shell scripts. Never insert
+discovered data into shell source such as a `sh -c` program.
+
+| Expression | Value |
+| --- | --- |
+| `${DEPLOY_TARGET_ADDRESS}` | Selected address, fixed SSH host/alias or ADB serial |
+| `${DEPLOY_TARGET_PORT}` | Endpoint port as decimal text, when supplied |
+| `${DEPLOY_TARGET_TRANSPORT}` | `ssh` or `adb` |
+| `${DEPLOY_TARGET_USER}` | Explicitly configured SSH user |
+| `${DEPLOY_TARGET_DEVICE_ID}` | Device ID returned by a successful selection script |
+| `${DEPLOY_TARGET_CANDIDATE_ID}` | Selected candidate identifier |
+| `${DEPLOY_TARGET_INTERFACE}` | Discovery interface, when available |
+| `${DEPLOY_TARGET_HOST_KEY_ALIAS}` | Endpoint SSH host key alias, when available |
+
+These names take precedence over same-named global variables in deployments.
+Use them only in `command` arguments after the executable for `local`, `run` and
+`wait_ready`, in `script.args`, and in environment values on these four step types.
+Target configuration, probes, paths, interpreters and script contents cannot use them.
+Use `$${DEPLOY_TARGET_ADDRESS}` for literal text.
+
+Dry runs preserve references. Selecting a device (including via `--candidate` or
+`--device`) resolves them before any deployment step runs. Missing referenced values
+stop the entire plan at binding, including an omitted SSH port. Rigyard never assumes
+port 22. For a deployment shared with USB, use only fields available on that target.
+The menu and `plan.json` show bound step values. Avoid passing secrets in these fields.
+
 ## Steps
 
 | Type | Required fields | Semantics |
