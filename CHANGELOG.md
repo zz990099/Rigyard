@@ -4,6 +4,28 @@ This file records notable user-facing changes. Releases use semantic versioning 
 
 ## Unreleased
 
+## 1.7.1 - 2026-12-22
+
+### Added
+
+- **External deployment connection checks.** Use `connection_check: external` to
+  select an mDNS-discovered SSH endpoint and pass the selected address, port and
+  configured user to local deployment steps. The project script owns SSH
+  authentication, host key verification and deployment actions.
+- **Interactive local deployment steps.** Set `terminal: inherit` to give a local
+  step the caller's foreground terminal for password prompts and other input.
+  Rigyard records step outcomes and restores the terminal on exit without
+  recording the terminal session.
+
+### Upgrade notes
+
+- Existing deployments retain managed preflight and captured local output by default.
+- External connection checks require manual selection and an all-local deployment.
+  Interactive local steps require a foreground terminal. Use the default pipe
+  mode for unattended execution.
+- See the [deployment guide](docs/features/deployments.md#external-connection-checks-and-interactive-scripts)
+  for an example, and [#37](https://github.com/zz990099/Rigyard/pull/37) for the implementation.
+
 ## 1.7.0 - 2026-12-22
 
 ### Added
