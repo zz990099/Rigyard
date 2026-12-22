@@ -18,6 +18,7 @@ from ..config.models import RigyardConfig
 from ..containers.models import ContainerGpuSpec, ContainerSpec, ContainerTemplate
 from ..deployments.models import DeploymentSpec, DeploymentTemplate
 from ..deployments.planner import choose_profile
+from ..deployments.templates import DeploymentRenderer
 from ..errors import ResolutionError
 from ..images.models import ImageSpec
 from ..parameters.context import ResolvedContext
@@ -197,7 +198,11 @@ class ResolveParametersUseCase:
                         entry.prefix,
                         context,
                         targets[entry.kind],
-                        renderer,
+                        DeploymentRenderer(
+                            template_context.with_source(entry.source_path), entry.prefix
+                        )
+                        if isinstance(entry.value, DeploymentTemplate)
+                        else renderer,
                     )
         return context
 
@@ -211,7 +216,9 @@ def _validate_config_templates(config: RigyardConfig, config_path: str | Path) -
     renderer = StringTemplateRenderer(base, variable_names=config.variables)
     for entry in DefinitionCatalog(config, Path(config_path)).entries:
         active = (
-            StringTemplateRenderer(base, variable_names=(*config.variables, "DEPLOY_RUN_ID"))
+            DeploymentRenderer(
+                base, entry.prefix, variable_names=(*config.variables, "DEPLOY_RUN_ID")
+            )
             if entry.kind == "deployments"
             else renderer
         )

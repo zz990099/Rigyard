@@ -4,6 +4,12 @@ This file records notable user-facing changes. Releases use semantic versioning 
 
 ## Unreleased
 
+### Added
+
+- **Selected device templates.** Pass the selected endpoint, transport and device identifiers
+  to deployment commands and scripts via [step arguments and environment values](docs/features/deployments.md#selected-device-templates).
+  Device choices now show endpoint ports when available.
+
 ## 1.6.0 - 2026-12-22
 
 ### Added

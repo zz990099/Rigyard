@@ -15,6 +15,7 @@ from .models import (
     PlannedStep,
     PreparedDeployment,
 )
+from .templates import bind_steps
 
 
 def choose_profile(
@@ -129,7 +130,19 @@ def bind(prepared: PreparedDeployment, binding: TargetBinding) -> DeploymentPlan
         raise ResolutionError("selected endpoint does not match the prepared target")
     if binding.probe != prepared.probe:
         raise ResolutionError("binding must use the prepared probe snapshot")
+    if prepared.resolution is not None:
+        steps = bind_steps(prepared.steps, prepared.resolution, binding)
+        prepared = prepared.model_copy(update={"steps": steps, "resolution": None})
     return DeploymentPlan(prepared=prepared, binding=binding)
+
+
+def bound_preview(plan: DeploymentPlan) -> dict[str, object]:
+    return {
+        **preview(plan.prepared),
+        "target_status": "bound",
+        "executable": True,
+        "binding": plan.binding.observation.model_dump(),
+    }
 
 
 def preview(prepared: PreparedDeployment) -> dict[str, object]:
