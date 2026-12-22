@@ -253,3 +253,9 @@ and step fields are documented in [devices](../features/devices.md) and
 [Selected device templates](../features/deployments.md#selected-device-templates) are
 available after selection in step environment values, script arguments and command
 arguments after the executable. They require no additional YAML keys.
+
+Deployment targets default to `connection_check: rigyard`. Use
+`connection_check: external` with an SSH mDNS target using manual selection
+and a deployment consisting entirely of `local` steps. Local steps default to
+`terminal: pipe`. Set `terminal: inherit` to run in the foreground controlling
+terminal. See [interactive deployments](../features/deployments.md#external-connection-checks-and-interactive-scripts).

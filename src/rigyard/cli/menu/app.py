@@ -366,7 +366,7 @@ class MenuApp:
     def _deploy_menu(self, session: MenuSession) -> None:
         from ...application.deployments import PrepareDeploymentUseCase
         from ...deployments.planner import bind, bound_preview
-        from ...deployments.service import DeploymentService
+        from ...deployments.service import DeploymentService, ensure_execution_terminal
         from ...devices.assembly import discovery_service, transport_factory
         from ...devices.models import TargetBinding
         from ...devices.selection import select
@@ -390,6 +390,7 @@ class MenuApp:
             return
         request = self._request(session, group.path)
         prepared = PrepareDeploymentUseCase(self.sources).prepare(name, request, targets[index])
+        ensure_execution_terminal(prepared, interactive=request.interactive)
         executor = BoundedProcessExecutor(prepared.host_environment)
         found = discovery_service(executor).discover(
             prepared.target, prepared.probing, prepared.probe
@@ -407,7 +408,7 @@ class MenuApp:
             return
         result = DeploymentService(
             transport_factory(executor), executor, display=self.io.write
-        ).execute(plan, found)
+        ).execute(plan, found, interactive=request.interactive)
         emit(result.model_dump(), "yaml", stream=self.io.output)
         if result.status != "succeeded":
             raise DeviceExecutionError(result.error or "deployment failed")

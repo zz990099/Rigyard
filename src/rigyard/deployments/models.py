@@ -32,6 +32,7 @@ StepType = Literal["local", "run", "script", "upload", "download", "wait_ready",
 class StepTemplate(FrozenModel):
     id: str = Field(pattern=NAME.pattern)
     type: StepType
+    terminal: Literal["pipe", "inherit"] = "pipe"
     command: Strings | None = None
     path: Text | None = None
     interpreter: Text = "/bin/sh"
@@ -52,6 +53,7 @@ class StepTemplate(FrozenModel):
 class StepSpec(FrozenModel):
     id: str = Field(pattern=NAME.pattern)
     type: StepType
+    terminal: Literal["pipe", "inherit"] = "pipe"
     command: tuple[str, ...] | None = None
     path: str | None = None
     interpreter: str = "/bin/sh"
@@ -97,6 +99,8 @@ def validate_step(step: StepTemplate | StepSpec) -> None:
     allowed = {"id", "type", "timeout_seconds"}
     if step.type in {"run", "local", "wait_ready"}:
         allowed |= {"command", "cwd", "environment"}
+    if step.type == "local":
+        allowed.add("terminal")
     if step.type == "wait_ready":
         allowed.add("interval_seconds")
     if step.type == "script":
@@ -132,6 +136,8 @@ class DeploymentTemplate(FrozenModel):
             raise ValueError("default_target must reference a configured target")
         if len({s.id for s in self.steps}) != len(self.steps):
             raise ValueError("duplicate deployment step ID")
+        for name, target in self.targets.items():
+            validate_connection_steps(target, self.steps, name)
         return self
 
 
@@ -143,6 +149,26 @@ class DeploymentSpec(FrozenModel):
     defaults: Defaults = Field(default_factory=Defaults)
     log_dir: str
     steps: tuple[StepSpec, ...]
+
+    @model_validator(mode="after")
+    def connection_steps(self) -> DeploymentSpec:
+        for name, target in self.targets.items():
+            validate_connection_steps(target, self.steps, name)
+        return self
+
+
+def validate_connection_steps(
+    target: TargetTemplate | TargetSpec,
+    steps: tuple[StepTemplate | StepSpec, ...],
+    name: str,
+) -> None:
+    if target.connection_check == "external":
+        for step in steps:
+            if step.type != "local":
+                raise ValueError(
+                    f"target {name!r} with connection_check: external requires local steps; "
+                    f"{step.id!r} uses {step.type}"
+                )
 
 
 class PlannedStep(FrozenModel):
