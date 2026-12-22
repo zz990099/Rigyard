@@ -4,16 +4,35 @@ This file records notable user-facing changes. Releases use semantic versioning 
 
 ## Unreleased
 
+## 1.6.0 - 2026-12-22
+
 ### Added
 
-- Installation-level command alias management with `rigyard alias add NAME [--force]` and
-  `rigyard alias list`, available independently of a project. Workspace initialization continues
-  to support manifest defaults and CLI overrides.
+- **Project-independent command aliases.** Use `rigyard alias add NAME [--force]` to create
+  a custom command and `rigyard alias list` to inspect aliases in the current installation.
+  A project or initialized workspace is unnecessary for either operation. Generated commands
+  continue to discover the active project at runtime and can be shared across workspaces.
+  See the [CLI reference](docs/reference/cli.md#command-aliases) and
+  [#31](https://github.com/zz990099/Rigyard/pull/31).
+
+### Changed
+
+- Workspace initialization and standalone alias commands share the same implementation.
+  Existing manifest defaults, CLI overrides, and the project configuration resolution order
+  are preserved.
 
 ### Fixed
 
-- Removing an explicitly named alias no longer requires a valid project or workspace.
+- `rigyard alias remove NAME` works without a valid project or workspace. Omitting the name
+  still selects the alias declared in the active project's manifest.
 - Alias operations safely handle unrelated binary files, symbolic links, and special files.
+
+### Upgrade notes
+
+- Existing aliases and workspace bindings remain compatible. No configuration migration or new
+  runtime dependencies are required.
+- When upgrading a versioned offline installation, recreate aliases in the new runtime with
+  `rigyard alias add NAME` and re-register affected systemd scenes before removing the older runtime.
 
 ## 1.5.0 - 2026-12-18
 
