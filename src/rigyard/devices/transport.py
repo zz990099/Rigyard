@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import stat
 import tempfile
 import uuid
 from collections.abc import Mapping
@@ -20,6 +21,19 @@ from .models import (
     validate_remote,
     validate_strings,
 )
+
+
+def validate_upload_source(source: Path, *, allow_missing: bool = False) -> bool:
+    """Check the named file without following its final path component."""
+    try:
+        mode = source.lstat().st_mode
+    except FileNotFoundError:
+        if allow_missing:
+            return False
+        raise DeviceExecutionError(f"upload source must be a regular file: {source}") from None
+    if not stat.S_ISREG(mode):
+        raise DeviceExecutionError(f"upload source must be a regular file: {source}")
+    return True
 
 
 def require(result: ProcessResult, action: str) -> None:
@@ -103,8 +117,7 @@ class RemoteTransport:
 
     def upload(self, source: Path, destination: str, deadline: Deadline) -> None:
         validate_remote(destination)
-        if not source.is_file() or source.is_symlink():
-            raise DeviceExecutionError(f"upload source must be a regular file: {source}")
+        validate_upload_source(source)
         quoted = shlex.quote(destination)
         require(
             self.run(
@@ -119,7 +132,8 @@ class RemoteTransport:
         )
         temporary = str(PurePosixPath(destination).parent / f".rigyard-{uuid.uuid4().hex}")
         try:
-            self._copy(str(source.resolve()), temporary, deadline, upload=True)
+            validate_upload_source(source)
+            self._copy(str(source.absolute()), temporary, deadline, upload=True)
             require(
                 self.run(("mv", "-fT", "--", temporary, destination), deadline=deadline),
                 "finalize upload",
