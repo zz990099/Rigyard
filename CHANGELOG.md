@@ -4,6 +4,17 @@ This file records notable user-facing changes. Releases use semantic versioning 
 
 ## Unreleased
 
+### Added
+
+- Installation-level command alias management with `rigyard alias add NAME [--force]` and
+  `rigyard alias list`, available independently of a project. Workspace initialization continues
+  to support manifest defaults and CLI overrides.
+
+### Fixed
+
+- Removing an explicitly named alias no longer requires a valid project or workspace.
+- Alias operations safely handle unrelated binary files, symbolic links, and special files.
+
 ## 1.5.0 - 2026-12-18
 
 ### Added

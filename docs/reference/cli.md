@@ -75,7 +75,6 @@ Scenario actions:
 
 ```bash
 rigyard init -f PATH [--force] [--alias NAME | --no-alias]
-rigyard alias remove [NAME]
 ```
 
 The command validates the configuration and writes `.rigyard/context.yaml` in the current directory.
@@ -94,20 +93,36 @@ rigyard init -f src/robot/.rigyard/rigyard.yaml
 robot build native
 ```
 
+## Command aliases
+
+```bash
+rigyard alias add NAME [--force]
+rigyard alias list
+rigyard alias remove [NAME]
+```
+
+Adding, listing, and removing an alias by name work in any directory, including one with
+no project or an invalid workspace binding. `rigyard alias remove` without a name uses
+the active project's `workspace.command_alias` and requires valid project configuration.
+
 The wrapper invokes the interpreter running Rigyard without embedding a workspace or configuration
 path; every invocation discovers the nearest workspace from its current directory. The same alias
-can therefore be shared by multiple workspaces using the same Rigyard installation. Initialization
-is idempotent, and a legacy Rigyard alias is automatically upgraded.
+can therefore be shared by multiple workspaces using the same Rigyard installation. Creating the
+same alias is idempotent, and a legacy Rigyard alias is automatically upgraded. The optional
+workspace defaults and `init --alias` use the same implementation.
 
 Rigyard uses its installation's scripts directory, including the user command directory for a user
 installation. It does not modify `PATH`; the printed command directory must be on `PATH` to invoke
 an alias by name. If that directory is not writable, initialize with `--no-alias`. Unmanaged files
-and symbolic links remain protected unless `--force` explicitly replaces them during initialization.
+and symbolic links remain protected unless `--force` explicitly replaces them during creation.
+Directories and special files are never replaced. Alias names start with a letter and may contain
+up to 63 letters, digits, underscores or hyphens. The core command name `rigyard` is reserved.
 
-`rigyard alias remove` uses `workspace.command_alias`; pass `NAME` to remove an alias created with a
-CLI override. Removal is idempotent and only accepts a regular file carrying a recognized Rigyard
-marker. It refuses unrelated files and symbolic links. Removing a shared alias makes that command
-unavailable to every workspace using the same Rigyard installation and alias name.
+Listing scans only the current installation's command directory for recognized Rigyard-managed
+regular files and sorts the results by name. Removal is idempotent and only accepts a regular file
+carrying a recognized Rigyard marker. It refuses unrelated files and symbolic links. Removing a
+shared alias makes that command unavailable to every workspace using the same Rigyard installation
+and alias name.
 
 ## Interactive menu
 

@@ -11,6 +11,7 @@ from typing import TextIO
 from ..errors import RigyardError
 from ..version import __version__
 from ..workspace import resolve_config
+from .commands.aliases import register_alias_commands
 from .commands.builds import register_build_commands
 from .commands.containers import register_container_commands
 from .commands.deployments import register_deployment_commands
@@ -53,6 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command")
     register_workspace_commands(commands)
+    register_alias_commands(commands)
     register_parameter_commands(commands)
     register_image_commands(commands)
     register_container_commands(commands)
@@ -97,7 +99,9 @@ def run(
                 args.values,
                 workspace_root=args.workspace_root,
             )
-        if args.command != "init" and not (args.command == "device" and args.provider):
+        requirement = getattr(args, "requires_project", True)
+        needs_project = requirement(args) if callable(requirement) else requirement
+        if needs_project:
             resolution = resolve_config(args.config_path)
             args.config_resolution = resolution
             args.config_path = resolution.config_path

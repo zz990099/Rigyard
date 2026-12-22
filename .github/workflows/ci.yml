@@ -58,6 +58,11 @@ jobs:
               cd "$RUNNER_TEMP"
               "$RUNNER_TEMP/rigyard-$format/bin/rigyard" --version
               "$RUNNER_TEMP/rigyard-$format/bin/rigyard" --help >/dev/null
+              "$RUNNER_TEMP/rigyard-$format/bin/rigyard" alias add robot
+              "$RUNNER_TEMP/rigyard-$format/bin/robot" --version
+              "$RUNNER_TEMP/rigyard-$format/bin/rigyard" alias list | grep robot
+              "$RUNNER_TEMP/rigyard-$format/bin/rigyard" alias remove robot
+              test ! -e "$RUNNER_TEMP/rigyard-$format/bin/robot"
               "$RUNNER_TEMP/rigyard-$format/bin/rigyard" \
                 --config "$GITHUB_WORKSPACE/examples/minimal/rigyard.yaml" validate
             )
