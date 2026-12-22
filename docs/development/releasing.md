@@ -3,8 +3,9 @@
 The repository has a Release-triggered publishing workflow. Publishing a GitHub Release with a tag
 such as `v1.0.0` runs the tests, builds and checks a wheel and source distribution, exercises the
 wheel with real Docker, Compose, tmux, Supervisor, and systemd, and uploads those same artifacts
-to PyPI. Draft Releases do not publish. The tag must point to a commit in `main` and match the
-package version exactly.
+to PyPI. Draft Releases do not publish to PyPI. The tag must point to a commit in `main` and match the
+package version exactly. Publishing also triggers the Offline distribution workflow to build,
+verify and attach offline installers and archives to the Release.
 
 ## One-time PyPI setup
 
@@ -87,14 +88,24 @@ your Docker daemon is remote.
 
 ## Publish
 
-1. Create a tag `vX.Y.Z` (or `X.Y.Z`) on the tested `main` commit and open a draft GitHub
-   Release for that tag.
-2. From `main`, run the [Offline distribution workflow](../../.github/workflows/offline-distribution.yml)
-   with `release_tag` set to the draft's tag. Wait for all six Ubuntu and architecture combinations
-   to pass and verify that the draft has the archives, installers, `SHA256SUMS`, and
-   `verification.txt` attached.
-3. Publish the draft. This triggers [`publish.yml`](../../.github/workflows/publish.yml). Its PyPI
-   job runs after tests, artifact validation, and both Docker smoke tests succeed.
+1. Create a tag `vX.Y.Z` (or `X.Y.Z`) on the tested `main` commit, including the release
+   workflows, and open a draft GitHub Release for that tag.
+2. Publish the draft. This triggers two workflows in parallel:
+   - [Offline distribution](../../.github/workflows/offline-distribution.yml) builds, verifies
+     and attaches the archives, installers, `SHA256SUMS` and `verification.txt`.
+   - [Publish to PyPI](../../.github/workflows/publish.yml) publishes the Python distributions
+     after tests, artifact validation and both Docker smoke tests succeed.
+3. Wait for both workflows to finish and confirm the GitHub Release attachments and PyPI version.
+   The Release may be visible before its assets are ready.
+
+If offline assets are missing, re-run failed jobs or manually dispatch **Offline distribution**
+from `main` with `release_tag` set to the existing Release tag. This also supports draft Releases.
+Existing assets are only accepted when their bytes match the verified files; the workflow never
+overwrites them. A dispatch without a tag builds CI artifacts only.
+
+Automatic attachment after publication requires a Release that permits adding assets. If GitHub
+immutable releases are enabled, attach the verified assets to the draft using the manual dispatch
+before publishing. GitHub prevents asset additions after an immutable Release is published.
 
 The workflow builds once and downloads the same artifacts in the isolated publishing job.
 Check the workflow result and the files on PyPI, then install the released version into a clean

@@ -84,11 +84,13 @@ Re-create aliases with `rigyard alias add NAME` in the new installation, or reru
 before removing an older runtime directory. The installer exposes the main `rigyard` command
 in `~/.local/bin`; generated aliases remain in the selected runtime's scripts directory.
 
-For release maintainers, create a draft GitHub Release with a tag that matches the Rigyard
-version and points to a commit on `main`. Dispatch **Offline distribution** with that tag.
-All six offline matrix checks must pass before the workflow attaches the exact tested
-archives and installers, `SHA256SUMS` and the CI verification report. Publish the draft once its
-attachments are ready.
+For release maintainers, publish a GitHub Release with a tag that matches the Rigyard
+version and points to a commit on `main` containing the release workflows. **Offline distribution**
+runs automatically and attaches the exact tested archives and installers, `SHA256SUMS` and the
+verification report after all six offline matrix checks pass. Consumers should wait for the
+attachments to appear. A manual dispatch with the Release tag can also prepare a draft or
+retry a published Release. See the [release process](development/releasing.md#publish) for details,
+including the immutable Release restriction.
 
 ## Upgrading from 1.1
 
