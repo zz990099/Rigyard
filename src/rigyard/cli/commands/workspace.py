@@ -6,9 +6,7 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from ...aliases import remove_environment_alias
 from ...config.loader import load_config
-from ...errors import WorkspaceError
 from ...workspace import ConfigResolution, initialize_workspace
 from ..common import print_fields
 
@@ -50,22 +48,6 @@ def register_workspace_commands(commands: Any) -> None:
     )
     context.set_defaults(handler=_show_context)
 
-    alias = commands.add_parser(
-        "alias",
-        help="manage a Rigyard command alias",
-    )
-    alias_commands = alias.add_subparsers(dest="alias_command", required=True)
-    remove = alias_commands.add_parser(
-        "remove",
-        help="remove a Rigyard-generated alias",
-    )
-    remove.add_argument(
-        "name",
-        nargs="?",
-        help="alias name; defaults to workspace.command_alias",
-    )
-    remove.set_defaults(handler=_remove_alias)
-
 
 def _initialize(args: argparse.Namespace, _: argparse.ArgumentParser) -> int:
     result = initialize_workspace(
@@ -88,23 +70,6 @@ def _initialize(args: argparse.Namespace, _: argparse.ArgumentParser) -> int:
             )
         )
     print_fields(args.style, fields, stream=args.output)
-    return 0
-
-
-def _remove_alias(args: argparse.Namespace, _: argparse.ArgumentParser) -> int:
-    config = load_config(args.config_path, workspace_root=args.workspace_root)
-    name = args.name or config.workspace.command_alias
-    if name is None:
-        raise WorkspaceError(
-            "no command alias was supplied or configured; pass an alias name to remove"
-        )
-    result = remove_environment_alias(name)
-    message = (
-        f"Removed command alias: {result.path}"
-        if result.removed
-        else f"Command alias already absent: {result.path}"
-    )
-    print_fields(args.style, (message,), stream=args.output)
     return 0
 
 
