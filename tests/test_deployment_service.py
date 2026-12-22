@@ -11,10 +11,10 @@ from rigyard.application.requests import ResolutionRequest
 from rigyard.deployments.planner import bind
 from rigyard.deployments.service import DeploymentService
 from rigyard.devices.discovery import DiscoveryService
-from rigyard.devices.models import TargetBinding
+from rigyard.devices.models import ProbeResult, TargetBinding
 from rigyard.devices.transport import RemoteTransport
 from rigyard.errors import DeviceExecutionError, ResolutionError
-from rigyard.execution.process import BoundedProcessExecutor, ProcessResult
+from rigyard.execution.process import BoundedProcessExecutor, Deadline, ProcessResult
 
 
 class Local(RemoteTransport):
@@ -227,8 +227,6 @@ NEW = "22222222-2222-2222-2222-222222222222"
 def test_reboot_changed_boot_id_and_failed_request(tmp_path):
     plan, factory, executor, _ = setup(tmp_path, [{"id": "reboot", "type": "reboot"}])
     service = DeploymentService(factory, executor)
-    from rigyard.execution.process import Deadline
-
     service._reboot(BootDevice([OLD, NEW]), plan, Deadline.after(1))
     with pytest.raises(DeviceExecutionError, match="invalid"):
         service._boot_id(BootDevice(["invalid"]), Deadline.after(1))
@@ -269,3 +267,53 @@ def test_upload_preserves_source_path_and_rejects_symlinks(tmp_path, when):
         assert result.status == "succeeded" and destination.read_text() == "payload"
     else:
         assert result.error and "regular file" in result.error and not destination.exists()
+
+
+@pytest.mark.parametrize("observed_id", ["robot-001", "another-device"])
+def test_reboot_retries_boot_id_read_but_checks_identity(tmp_path, monkeypatch, observed_id):
+    plan, factory, executor, _ = setup(tmp_path, [{"id": "restart", "type": "reboot"}], script=True)
+    service = DeploymentService(factory, executor)
+
+    class ReconnectingDevice(BootDevice):
+        def __init__(self):
+            super().__init__([OLD, NEW])
+            self.reads = 0
+            self.requests = 0
+
+        def run(self, *args, **kwargs):
+            self.reads += 1
+            if self.reads == 2:
+                return ProcessResult(255, stderr=b"connection reset")
+            return super().run(*args, **kwargs)
+
+        def request_reboot(self, *args):
+            self.requests += 1
+            return super().request_reboot(*args)
+
+    device = ReconnectingDevice()
+    monkeypatch.setattr("rigyard.deployments.service.time.sleep", lambda _: None)
+    monkeypatch.setattr(
+        "rigyard.deployments.service.probe",
+        lambda candidate, *_: ProbeResult(
+            candidate=candidate, status="eligible", device_id=observed_id
+        ),
+    )
+    if observed_id == "robot-001":
+        service._reboot(device, plan, Deadline.after(1))
+    else:
+        with pytest.raises(DeviceExecutionError, match="identity changed"):
+            service._reboot(device, plan, Deadline.after(1))
+    assert device.requests == 1
+    assert device.reads == 3
+
+
+def test_reboot_stops_on_permanent_reconnection_failure(tmp_path):
+    plan, factory, executor, _ = setup(tmp_path, [{"id": "restart", "type": "reboot"}])
+    service = DeploymentService(factory, executor)
+
+    class WrongHost(BootDevice):
+        def check_connection(self, *args):
+            return ProcessResult(255, stderr=b"Host key verification failed")
+
+    with pytest.raises(DeviceExecutionError, match="Host key verification failed"):
+        service._reboot(WrongHost([OLD]), plan, Deadline.after(1))
