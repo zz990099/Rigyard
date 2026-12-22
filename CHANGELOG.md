@@ -4,11 +4,35 @@ This file records notable user-facing changes. Releases use semantic versioning 
 
 ## Unreleased
 
+## 1.7.0 - 2026-12-22
+
 ### Added
 
-- **Selected device templates.** Pass the selected endpoint, transport and device identifiers
-  to deployment commands and scripts via [step arguments and environment values](docs/features/deployments.md#selected-device-templates).
-  Device choices now show endpoint ports when available.
+- **Selected device templates for deployments.** Pass the selected endpoint address, port,
+  transport, user, device ID, candidate ID, interface and SSH host key alias to commands and
+  scripts through `${DEPLOY_TARGET_*}` expressions in step arguments and environment values.
+  Use the same expressions for mDNS-discovered, explicitly configured SSH and ADB targets
+  when the corresponding values are available. See the
+  [deployment guide](docs/features/deployments.md#selected-device-templates) and
+  [#33](https://github.com/zz990099/Rigyard/pull/33).
+
+### Changed
+
+- Device selection lists show endpoint ports when available.
+- Deployment parameters are resolved in two stages while reusing the existing prompt and
+  template mechanisms. Offline previews preserve device references, and execution plans
+  bind them to the selected eligible target before running any step.
+- The deployment menu and run records display the final bound step values.
+
+### Upgrade notes
+
+- Existing deployment configurations remain compatible. No new runtime dependencies or
+  schema migration are required.
+- Device template references are optional. A referenced value that is unavailable on the
+  selected target stops deployment before any step executes.
+- When upgrading a versioned offline installation, recreate aliases in the new runtime
+  with `rigyard alias add NAME` and re-register affected systemd scenes before removing
+  the older runtime.
 
 ## 1.6.0 - 2026-12-22
 
