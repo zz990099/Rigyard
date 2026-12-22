@@ -12,7 +12,7 @@ from ..devices.discovery import TransportFactory
 from ..devices.models import DiscoveryResult
 from ..devices.ports import Transport
 from ..devices.probe import probe, require_identity
-from ..devices.transport import require
+from ..devices.transport import require, validate_upload_source
 from ..errors import DeviceExecutionError
 from ..execution.process import Deadline, ProcessExecutor, ProcessResult, Sink
 from ..execution.terminal import foreground_terminal, run_in_terminal
@@ -211,6 +211,7 @@ class DeploymentService:
             return transport.run_script(step.script, deadline, sink=sink, stdout_limit=None)
         if spec.type == "upload":
             path = Path(spec.source or "")
+            validate_upload_source(path)
             digest = file_hash(path)
             if step.source_sha256 and digest != step.source_sha256:
                 raise DeviceExecutionError(f"upload artifact changed after planning: {path}")

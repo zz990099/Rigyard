@@ -7,7 +7,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..devices.models import ScriptSnapshot, ScriptSpec, TargetBinding
-from ..errors import ResolutionError
+from ..devices.transport import validate_upload_source
+from ..errors import DeviceExecutionError, ResolutionError
 from .models import (
     DeploymentPlan,
     DeploymentSpec,
@@ -81,7 +82,8 @@ def prepare(
             if step.type == "local" and step.cwd:
                 values["cwd"] = str(host_path(step.cwd, base))
             if step.type == "upload" and step.source:
-                values["source"] = str(host_path(step.source, base))
+                # Preserve the leaf so upload validation can detect symlinks.
+                values["source"] = str(base / Path(step.source).expanduser())
             if step.type == "download" and step.destination:
                 values["destination"] = str(host_path(step.destination, base))
             script = None
@@ -100,10 +102,12 @@ def prepare(
             values["timeout_seconds"] = step.timeout_seconds or spec.defaults.timeout_seconds
             resolved = type(step).model_validate(values)
             source_hash = None
-            if resolved.type == "upload" and resolved.source and Path(resolved.source).is_file():
-                source_hash = file_hash(Path(resolved.source))
+            if resolved.type == "upload" and resolved.source:
+                source_path = Path(resolved.source)
+                if validate_upload_source(source_path, allow_missing=True):
+                    source_hash = file_hash(source_path)
             steps.append(PlannedStep(spec=resolved, script=script, source_sha256=source_hash))
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, DeviceExecutionError) as exc:
         raise ResolutionError(f"cannot prepare deployment: {exc}") from exc
     return PreparedDeployment(
         name=name,

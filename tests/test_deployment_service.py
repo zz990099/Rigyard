@@ -13,7 +13,7 @@ from rigyard.deployments.service import DeploymentService
 from rigyard.devices.discovery import DiscoveryService
 from rigyard.devices.models import TargetBinding
 from rigyard.devices.transport import RemoteTransport
-from rigyard.errors import DeviceExecutionError
+from rigyard.errors import DeviceExecutionError, ResolutionError
 from rigyard.execution.process import BoundedProcessExecutor, ProcessResult
 
 
@@ -240,3 +240,32 @@ def test_reboot_changed_boot_id_and_failed_request(tmp_path):
         )
     with pytest.raises(DeviceExecutionError, match="timeout"):
         service._reboot(BootDevice([OLD, OLD]), plan, Deadline.after(0.01))
+
+
+@pytest.mark.parametrize("when", ["before", "after", "generated"])
+def test_upload_preserves_source_path_and_rejects_symlinks(tmp_path, when):
+    data = tmp_path / "data"
+    data.write_text("payload")
+    source = tmp_path / "source"
+    destination = tmp_path / "received"
+    steps = [{"id": "send", "type": "upload", "source": "source", "destination": str(destination)}]
+    if when == "before":
+        source.symlink_to(data)
+        with pytest.raises(ResolutionError, match="upload source must be a regular file"):
+            setup(tmp_path, steps)
+        return
+    if when == "generated":
+        steps.insert(
+            0, {"id": "generate", "type": "local", "command": ["cp", str(data), str(source)]}
+        )
+    else:
+        source.write_text("payload")
+    plan, factory, executor, found = setup(tmp_path, steps)
+    if when == "after":
+        source.unlink()
+        source.symlink_to(data)
+    result = DeploymentService(factory, executor).execute(plan, found)
+    if when == "generated":
+        assert result.status == "succeeded" and destination.read_text() == "payload"
+    else:
+        assert result.error and "regular file" in result.error and not destination.exists()
