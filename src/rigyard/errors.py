@@ -49,7 +49,7 @@ class SchemaValidationError(RigyardError):
 
 
 class WorkspaceError(RigyardError):
-    """A workspace binding cannot be read or updated."""
+    """A workspace binding or installation alias cannot be read or updated."""
 
     exit_code = 2
 

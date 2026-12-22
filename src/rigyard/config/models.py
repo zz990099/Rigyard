@@ -11,6 +11,7 @@ from typing import Any, TypeVar
 
 from pydantic import ConfigDict, Field, RootModel, field_validator, model_validator
 
+from ..aliases import is_valid_alias_name
 from ..builds.models import BuildTemplate
 from ..containers.models import ContainerTemplate
 from ..deployments.models import DeploymentTemplate
@@ -22,7 +23,6 @@ from ..tests.models import TestTemplate
 
 SCHEMA_VERSION = 3
 VARIABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-COMMAND_ALIAS_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,62}$")
 MAX_LOGO_BYTES = 8 * 1024
 MAX_LOGO_LINES = 12
 MAX_LOGO_COLUMNS = 100
@@ -74,7 +74,7 @@ class RigyardWorkspace(FrozenModel):
     def valid_command_alias(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        if not COMMAND_ALIAS_NAME.fullmatch(value) or value == "rigyard":
+        if not is_valid_alias_name(value):
             raise ValueError(
                 "workspace.command_alias must be a non-reserved name containing "
                 "letters, digits, '_' or '-'"

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rigyard import workspace as workspace_module
+from rigyard import aliases as alias_module
 from rigyard.cli.main import run
 from rigyard.errors import WorkspaceError
 from rigyard.workspace import initialize_workspace, resolve_config, resolve_config_path
@@ -43,7 +43,7 @@ def project_with_alias(root: Path, alias: str) -> Path:
 def environment_scripts(tmp_path: Path, monkeypatch) -> Path:
     scripts = tmp_path / "python-environment/bin"
     scripts.mkdir(parents=True)
-    monkeypatch.setattr(workspace_module, "_command_scripts_dir", lambda: scripts)
+    monkeypatch.setattr(alias_module, "_command_scripts_dir", lambda: scripts)
     return scripts
 
 
@@ -286,9 +286,9 @@ def test_init_upgrades_legacy_project_bound_alias_without_force(
         "\n".join(
             (
                 "#!/bin/sh",
-                workspace_module.ALIAS_HEADER,
-                workspace_module.LEGACY_ALIAS_VERSION_HEADER,
-                f"{workspace_module.ALIAS_CONFIG_PREFIX}{tmp_path / 'old/rigyard.yaml'}",
+                alias_module.ALIAS_HEADER,
+                alias_module.LEGACY_ALIAS_VERSION_HEADER,
+                f"{alias_module.ALIAS_CONFIG_PREFIX}{tmp_path / 'old/rigyard.yaml'}",
                 "set -eu",
                 'exec /old/python -m rigyard --config /old/rigyard.yaml "$@"',
                 "",
@@ -411,22 +411,22 @@ def test_alias_directory_uses_installation_not_activation(tmp_path: Path, monkey
     monkeypatch.delenv("CONDA_PREFIX", raising=False)
     if activation:
         monkeypatch.setenv(activation, str(tmp_path / "unrelated"))
-    monkeypatch.setattr(workspace_module.sysconfig, "get_default_scheme", lambda: "prefix")
-    monkeypatch.setattr(workspace_module.sysconfig, "get_preferred_scheme", lambda key: "user")
+    monkeypatch.setattr(alias_module.sysconfig, "get_default_scheme", lambda: "prefix")
+    monkeypatch.setattr(alias_module.sysconfig, "get_preferred_scheme", lambda key: "user")
     monkeypatch.setattr(
-        workspace_module.sysconfig,
+        alias_module.sysconfig,
         "get_path",
         lambda kind, scheme: str(scripts if kind == "scripts" else tmp_path / scheme / "lib"),
     )
     monkeypatch.setattr(
-        workspace_module,
+        alias_module,
         "distribution",
         lambda name: type(
             "Distribution", (), {"locate_file": lambda self, path: tmp_path / "prefix/lib"}
         )(),
     )
 
-    assert workspace_module._command_scripts_dir() == scripts
+    assert alias_module._command_scripts_dir() == scripts
     manifest = project_with_alias(tmp_path / "workspace", "robot")
     result = initialize_workspace(manifest, root=manifest.parent)
     assert result.alias_path == scripts / "robot"
@@ -434,43 +434,43 @@ def test_alias_directory_uses_installation_not_activation(tmp_path: Path, monkey
         [str(result.alias_path), "validate"], cwd=manifest.parent, capture_output=True, text=True
     )
     assert completed.returncode == 0, completed.stderr
-    assert workspace_module.remove_environment_alias(manifest).removed
+    assert alias_module.remove_environment_alias("robot").removed
 
 
 def test_alias_directory_matches_a_user_installation(tmp_path: Path, monkeypatch):
     user_scripts = tmp_path / "user/bin"
     user_scripts.mkdir(parents=True)
-    monkeypatch.setattr(workspace_module.sysconfig, "get_default_scheme", lambda: "prefix")
-    monkeypatch.setattr(workspace_module.sysconfig, "get_preferred_scheme", lambda key: "user")
+    monkeypatch.setattr(alias_module.sysconfig, "get_default_scheme", lambda: "prefix")
+    monkeypatch.setattr(alias_module.sysconfig, "get_preferred_scheme", lambda key: "user")
     monkeypatch.setattr(
-        workspace_module.sysconfig,
+        alias_module.sysconfig,
         "get_path",
         lambda kind, scheme: str(tmp_path / scheme / ("bin" if kind == "scripts" else "lib")),
     )
     monkeypatch.setattr(
-        workspace_module,
+        alias_module,
         "distribution",
         lambda name: type(
             "Distribution", (), {"locate_file": lambda self, path: tmp_path / "user/lib"}
         )(),
     )
 
-    assert workspace_module._command_scripts_dir() == user_scripts
+    assert alias_module._command_scripts_dir() == user_scripts
 
 
 def test_alias_directory_supports_source_execution_and_reports_missing_directory(
     tmp_path, monkeypatch
 ):
     def missing_distribution(name):
-        raise workspace_module.PackageNotFoundError(name)
+        raise alias_module.PackageNotFoundError(name)
 
     scripts = tmp_path / "bin"
-    monkeypatch.setattr(workspace_module, "distribution", missing_distribution)
-    monkeypatch.setattr(workspace_module.sysconfig, "get_path", lambda kind, scheme: str(scripts))
+    monkeypatch.setattr(alias_module, "distribution", missing_distribution)
+    monkeypatch.setattr(alias_module.sysconfig, "get_path", lambda kind, scheme: str(scripts))
     with pytest.raises(WorkspaceError, match="command directory does not exist"):
-        workspace_module._command_scripts_dir()
+        alias_module._command_scripts_dir()
     scripts.mkdir()
-    assert workspace_module._command_scripts_dir() == scripts
+    assert alias_module._command_scripts_dir() == scripts
 
 
 def test_alias_remove_deletes_the_configured_environment_command(
