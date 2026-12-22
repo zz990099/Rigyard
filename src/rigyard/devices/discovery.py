@@ -33,6 +33,8 @@ class DiscoveryService:
     def discover(
         self, target: TargetSpec, settings: ProbingSpec, script: ScriptSnapshot | None
     ) -> DiscoveryResult:
+        if target.connection_check == "external" and script is not None:
+            raise DeviceExecutionError("external connection checks cannot run a remote probe")
         deadline = Deadline.after(settings.total_timeout_seconds)
         cancel = Event()
         if target.discovery:

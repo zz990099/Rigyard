@@ -1,4 +1,4 @@
-"""Sequential deployment on one verified target, without implicit retries or failover."""
+"""Sequential deployment on the selected target."""
 
 from __future__ import annotations
 
@@ -15,9 +15,25 @@ from ..devices.probe import probe, require_identity
 from ..devices.transport import require
 from ..errors import DeviceExecutionError
 from ..execution.process import Deadline, ProcessExecutor, ProcessResult, Sink
-from .models import DeploymentPlan, DeploymentResult, PlannedStep, StepResult
+from ..execution.terminal import foreground_terminal, run_in_terminal
+from .models import (
+    DeploymentPlan,
+    DeploymentResult,
+    PlannedStep,
+    PreparedDeployment,
+    StepResult,
+    validate_connection_steps,
+)
 from .planner import file_hash
 from .records import RunRecords
+
+
+def ensure_execution_terminal(prepared: PreparedDeployment, *, interactive: bool) -> None:
+    if any(step.spec.terminal == "inherit" for step in prepared.steps):
+        if not interactive:
+            raise DeviceExecutionError("terminal: inherit cannot run with --non-interactive")
+        with foreground_terminal():
+            pass
 
 
 class DeploymentService:
@@ -34,7 +50,11 @@ class DeploymentService:
         self.output = output
 
     def execute(
-        self, plan: DeploymentPlan, discovery: DiscoveryResult | None = None
+        self,
+        plan: DeploymentPlan,
+        discovery: DiscoveryResult | None = None,
+        *,
+        interactive: bool = True,
     ) -> DeploymentResult:
         prepared, binding = plan.prepared, plan.binding
         if prepared.resolution is not None:
@@ -43,25 +63,41 @@ class DeploymentService:
             raise DeviceExecutionError("unverified or mismatched deployment binding")
         if binding.probe != prepared.probe:
             raise DeviceExecutionError("probe snapshot changed after planning")
+        external = binding.target.connection_check == "external"
+        try:
+            validate_connection_steps(
+                binding.target, tuple(step.spec for step in prepared.steps), prepared.target_name
+            )
+        except ValueError as exc:
+            raise DeviceExecutionError(str(exc)) from exc
+        if external and binding.probe is not None:
+            raise DeviceExecutionError("external connection checks cannot run a remote probe")
+        ensure_execution_terminal(prepared, interactive=interactive)
         try:
             records = RunRecords(plan, discovery)
         except OSError as exc:
             raise DeviceExecutionError(f"cannot create deployment records: {exc}") from exc
-        transport = self.factory(binding.observation.candidate.endpoint, binding.target)
+        transport = None
         steps: list[StepResult] = []
         phase = "preflight"
         try:
-            deadline = Deadline.after(
-                binding.target.connect_timeout_seconds
-                + (binding.probe.timeout_seconds if binding.probe else 0)
-            )
-            if binding.probe:
-                current = probe(binding.observation.candidate, transport, binding.probe, deadline)
-                records.write("preflight.json", current.model_dump())
-                require_identity(current, binding.observation)
+            if external:
+                records.event("preflight_skipped", verification="external")
             else:
-                require(transport.check_connection(deadline), "selected target connection")
-            records.event("preflight_succeeded")
+                transport = self.factory(binding.observation.candidate.endpoint, binding.target)
+                deadline = Deadline.after(
+                    binding.target.connect_timeout_seconds
+                    + (binding.probe.timeout_seconds if binding.probe else 0)
+                )
+                if binding.probe:
+                    current = probe(
+                        binding.observation.candidate, transport, binding.probe, deadline
+                    )
+                    records.write("preflight.json", current.model_dump())
+                    require_identity(current, binding.observation)
+                else:
+                    require(transport.check_connection(deadline), "selected target connection")
+                records.event("preflight_succeeded")
             for index, step in enumerate(prepared.steps, 1):
                 phase = step.spec.id
                 self.display(f"[{index}/{len(prepared.steps)}] {phase}")
@@ -88,7 +124,11 @@ class DeploymentService:
                 status: Literal["succeeded", "unknown", "failed"] = (
                     "succeeded"
                     if result.ok
-                    else ("unknown" if result.reason or result.returncode == 255 else "failed")
+                    else (
+                        "unknown"
+                        if result.reason or (not external and result.returncode == 255)
+                        else "failed"
+                    )
                 )
                 steps.append(
                     StepResult(
@@ -135,19 +175,27 @@ class DeploymentService:
         return outcome
 
     def _step(
-        self, step: PlannedStep, transport: Transport, plan: DeploymentPlan, sink: Sink
+        self, step: PlannedStep, transport: Transport | None, plan: DeploymentPlan, sink: Sink
     ) -> ProcessResult:
         spec = step.spec
         deadline = Deadline.after(spec.timeout_seconds or 120)
         if spec.type == "local":
+            cwd = Path(spec.cwd) if spec.cwd else None
+            environment = {**plan.prepared.host_environment, **spec.environment}
+            if spec.terminal == "inherit":
+                return run_in_terminal(
+                    spec.command or (), deadline=deadline, cwd=cwd, environment=environment
+                )
             return self.executor.run(
                 spec.command or (),
                 deadline=deadline,
-                cwd=Path(spec.cwd) if spec.cwd else None,
-                environment={**plan.prepared.host_environment, **spec.environment},
+                cwd=cwd,
+                environment=environment,
                 stdout_limit=None,
                 sink=sink,
             )
+        if transport is None:
+            raise DeviceExecutionError("a remote deployment step requires a Rigyard transport")
         if spec.type == "run":
             return transport.run(
                 spec.command or (),

@@ -140,6 +140,7 @@ def bound_preview(plan: DeploymentPlan) -> dict[str, object]:
     return {
         **preview(plan.prepared),
         "target_status": "bound",
+        "verification": plan.binding.target.connection_check,
         "executable": True,
         "binding": plan.binding.observation.model_dump(),
     }

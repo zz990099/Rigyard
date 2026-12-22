@@ -13,7 +13,7 @@ from ...application.deployments import PrepareDeploymentUseCase
 from ...config.catalog import DefinitionCatalog
 from ...config.loader import load_config
 from ...deployments.planner import bind, preview
-from ...deployments.service import DeploymentService
+from ...deployments.service import DeploymentService, ensure_execution_terminal
 from ...devices.assembly import discovery_service, transport_factory
 from ...devices.models import DiscoverySpec, TargetBinding
 from ...devices.selection import select
@@ -105,6 +105,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.dry_run:
         emit(preview(prepared), "yaml", stream=args.output)
         return 0
+    ensure_execution_terminal(prepared, interactive=request.interactive)
     executor = BoundedProcessExecutor(prepared.host_environment)
     discovered = discovery_service(executor).discover(
         prepared.target, prepared.probing, prepared.probe
@@ -135,7 +136,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         display=lambda text: print(text, file=args.output),
         output=output,
     )
-    result = service.execute(plan, discovered)
+    result = service.execute(plan, discovered, interactive=request.interactive)
     emit(result.model_dump(), "yaml", stream=args.output)
     if result.status != "succeeded":
         raise DeviceExecutionError(f"deployment {result.phase}: {result.error}")

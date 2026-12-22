@@ -160,3 +160,50 @@ attempting to deploy without an eligible selection is an error.
 The [edge example](../../examples/edge-deployment/) includes package creation, native installation,
 script filtering, a systemd unit, checksum verification and receipt download. Physical USB hardware,
 real reboot and production service readiness require on-device acceptance in the actual environment.
+
+## External connection checks and interactive scripts
+
+Choose `connection_check: external` when a local deployment script manages SSH
+authentication and every deployment action. This mode supports SSH targets
+discovered through mDNS with manual selection. Rigyard binds the selected
+endpoint without opening an SSH connection or running a remote probe. All
+steps must be `local`. Set credentials, identity files, SSH client configuration
+and host key policy in the script. A non-interactive run can still select an
+endpoint explicitly with `--candidate`.
+
+```yaml
+targets:
+  lan:
+    transport: ssh
+    connection_check: external
+    user: robot
+    discovery:
+      provider: mdns
+steps:
+  - id: deploy
+    type: local
+    terminal: inherit
+    timeout_seconds: 600
+    command:
+      - bash
+      - "${SOURCE_DIR}/run-steps.sh"
+      - --host
+      - "${DEPLOY_TARGET_ADDRESS}"
+      - --port
+      - "${DEPLOY_TARGET_PORT}"
+      - --user
+      - "${DEPLOY_TARGET_USER}"
+```
+
+`terminal: inherit` gives a local step the caller's foreground controlling
+terminal so the script can prompt through standard input or `/dev/tty`. Run
+from a foreground terminal without `--non-interactive`. The step timeout
+includes time spent waiting for input. The run record captures exit status,
+duration and whether preflight was delegated. Terminal I/O is not copied
+into per-step log files. An interrupted, timed-out or suspended foreground
+step is cleaned up and the terminal is restored.
+
+`terminal: pipe` is the default for local steps and preserves captured output.
+Use it for automation where the script already has its credentials.
+`connection_check: rigyard` is the default and retains managed SSH or ADB
+preflight. The two options can be set independently.
