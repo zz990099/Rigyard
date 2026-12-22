@@ -1,6 +1,7 @@
 import io
 import json
 
+import pytest
 from test_deployment_config import project
 
 from rigyard.cli.main import run
@@ -122,7 +123,8 @@ def test_discovery_dry_run_never_touches_providers(tmp_path, monkeypatch):
     assert code == 0 and "unresolved" in out, err
 
 
-def test_deployment_menu_one_shot(tmp_path, monkeypatch):
+@pytest.mark.parametrize("confirm", [True, False])
+def test_deployment_menu_one_shot(tmp_path, monkeypatch, confirm):
     from test_menu import TTYBuffer
 
     from rigyard.cli.menu.app import MenuApp
@@ -130,7 +132,13 @@ def test_deployment_menu_one_shot(tmp_path, monkeypatch):
     from rigyard.devices import assembly
     from rigyard.devices.transport import RemoteTransport
 
-    config = project(tmp_path)
+    config = project(
+        tmp_path,
+        {
+            "targets": {"usb": {"transport": "adb", "serial": "unit"}},
+            "steps": [{"id": "local", "type": "local", "command": ["echo", "step-output"]}],
+        },
+    )
     output = TTYBuffer()
 
     class Local(RemoteTransport):
@@ -140,9 +148,12 @@ def test_deployment_menu_one_shot(tmp_path, monkeypatch):
     monkeypatch.setattr(
         assembly, "transport_factory", lambda executor: lambda e, t: Local(e, t, executor)
     )
-    menu = MenuApp(MenuIO(TTYBuffer("7\n1\n1\n\n"), output))
+    answer = "y" if confirm else "n"
+    menu = MenuApp(MenuIO(TTYBuffer(f"7\n1\n1\n{answer}\n"), output))
     assert menu.run(config) == 0
-    assert "Deploy…" in output.getvalue() and "succeeded" in output.getvalue()
+    assert "Deploy…" in output.getvalue()
+    assert ("\nstep-output\n" in output.getvalue()) == confirm
+    assert ("status: succeeded" in output.getvalue()) == confirm
 
 
 def test_target_only_discovery_does_not_prepare_steps(tmp_path):

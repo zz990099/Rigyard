@@ -14,7 +14,7 @@ from ..devices.ports import Transport
 from ..devices.probe import probe, require_identity
 from ..devices.transport import require, validate_upload_source
 from ..errors import DeviceExecutionError
-from ..execution.process import Deadline, ProcessExecutor, ProcessResult, Sink
+from ..execution.process import Deadline, ProcessExecutor, ProcessResult, ProcessStartError, Sink
 from ..execution.terminal import foreground_terminal, run_in_terminal
 from .models import (
     DeploymentPlan,
@@ -26,6 +26,10 @@ from .models import (
 )
 from .planner import file_hash
 from .records import RunRecords
+
+
+class StepNotStarted(DeviceExecutionError):
+    """A step precondition failed before running the operation."""
 
 
 class BootIdUnavailable(DeviceExecutionError):
@@ -132,7 +136,9 @@ class DeploymentService:
                     steps.append(
                         StepResult(
                             id=phase,
-                            status="unknown",
+                            status="failed"
+                            if isinstance(exc, (StepNotStarted, ProcessStartError))
+                            else "unknown",
                             error=str(exc),
                             duration_seconds=time.monotonic() - start,
                         )
@@ -143,7 +149,12 @@ class DeploymentService:
                     if result.ok
                     else (
                         "unknown"
-                        if result.reason or (not external and result.returncode == 255)
+                        if result.reason
+                        or (
+                            binding.observation.candidate.endpoint.transport == "ssh"
+                            and step.spec.type in {"run", "script"}
+                            and result.returncode == 255
+                        )
                         else "failed"
                     )
                 )
@@ -224,14 +235,17 @@ class DeploymentService:
             )
         if spec.type == "script":
             if step.script is None:
-                raise DeviceExecutionError("missing planned script snapshot")
+                raise StepNotStarted("missing planned script snapshot")
             return transport.run_script(step.script, deadline, sink=sink, stdout_limit=None)
         if spec.type == "upload":
             path = Path(spec.source or "")
-            validate_upload_source(path)
-            digest = file_hash(path)
+            try:
+                validate_upload_source(path)
+                digest = file_hash(path)
+            except (DeviceExecutionError, OSError) as exc:
+                raise StepNotStarted(str(exc)) from exc
             if step.source_sha256 and digest != step.source_sha256:
-                raise DeviceExecutionError(f"upload artifact changed after planning: {path}")
+                raise StepNotStarted(f"upload artifact changed after planning: {path}")
             sink("stdout", f"sha256={digest}\n".encode())
             transport.upload(path, spec.destination or "", deadline)
         elif spec.type == "download":

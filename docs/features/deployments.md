@@ -202,7 +202,8 @@ from a foreground terminal without `--non-interactive`. The step timeout
 includes time spent waiting for input. The run record captures exit status,
 duration and whether preflight was delegated. Terminal I/O is not copied
 into per-step log files. An interrupted, timed-out or suspended foreground
-step is cleaned up and the terminal is restored.
+step is cleaned up and the terminal is restored. Sending `SIGTERM` to the
+Rigyard CLI during an interactive step also stops the step and restores the terminal.
 
 `terminal: pipe` is the default for local steps and preserves captured output.
 Use it for automation where the script already has its credentials.
