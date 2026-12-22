@@ -4,6 +4,40 @@ This file records notable user-facing changes. Releases use semantic versioning 
 
 ## Unreleased
 
+## 1.7.2 - 2026-12-22
+
+### Changed
+
+- **External deployment endpoints.** `connection_check: external` accepts
+  explicit and prompted SSH hosts alongside mDNS discovery. All three paths
+  pass the selected endpoint to local project scripts without Rigyard opening
+  the deployment connection. See [#41](https://github.com/zz990099/Rigyard/pull/41).
+- `device discover --deployment` prepares the selected target and optional selection
+  probe. Preparing deployment steps is part of `deploy run`.
+- The CLI and deployment menu share the run flow and both stream captured step output.
+
+### Fixed
+
+- Reject symbolic-link upload sources during planning and before transfer.
+  Local steps can still generate a missing upload artifact during deployment.
+  See [#39](https://github.com/zz990099/Rigyard/pull/39).
+- Retry a transient disconnect during reboot verification within the existing
+  deadline while still rejecting a host or device identity mismatch.
+  See [#40](https://github.com/zz990099/Rigyard/pull/40).
+- Record a definite local command failure as failed, including exit status 255.
+  A `SIGTERM` sent to Rigyard during an interactive local step now stops the
+  foreground process group and restores the terminal.
+  See [#42](https://github.com/zz990099/Rigyard/pull/42).
+
+### Upgrade notes
+
+- Existing deployments need no configuration migration. External connection
+  checks still require manual SSH selection and an all-local deployment.
+- Interactive steps still require a foreground terminal. Specify `port` for
+  an explicit SSH host if its script reads `${DEPLOY_TARGET_PORT}`.
+- See [External connection checks and interactive scripts](docs/features/deployments.md#external-connection-checks-and-interactive-scripts)
+  for configuration examples.
+
 ## 1.7.1 - 2026-12-22
 
 ### Added
