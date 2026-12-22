@@ -28,6 +28,23 @@ from .planner import file_hash
 from .records import RunRecords
 
 
+class BootIdUnavailable(DeviceExecutionError):
+    """A transport interruption prevented reading the boot ID."""
+
+
+def _connection_rejected(diagnostic: str) -> bool:
+    return any(
+        text in diagnostic.lower()
+        for text in (
+            "permission denied",
+            "authentication failed",
+            "host key verification failed",
+            "remote host identification has changed",
+            "unsupported",
+        )
+    )
+
+
 def ensure_execution_terminal(prepared: PreparedDeployment, *, interactive: bool) -> None:
     if any(step.spec.terminal == "inherit" for step in prepared.steps):
         if not interactive:
@@ -250,6 +267,12 @@ class DeploymentService:
     @staticmethod
     def _boot_id(transport: Transport, deadline: Deadline) -> str:
         result = transport.run(("cat", "/proc/sys/kernel/random/boot_id"), deadline=deadline)
+        if (
+            not result.ok
+            and (result.reason == "timeout" or result.returncode == 255)
+            and not _connection_rejected(result.diagnostic())
+        ):
+            raise BootIdUnavailable(f"read Linux boot_id: {result.diagnostic()}")
         require(result, "read Linux boot_id")
         value = result.stdout.decode("ascii").strip()
         if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", value):
@@ -259,25 +282,35 @@ class DeploymentService:
     def _reboot(self, transport: Transport, plan: DeploymentPlan, deadline: Deadline) -> None:
         old = self._boot_id(transport, deadline.within(5))
         request = transport.request_reboot(deadline.within(5))
-        if not request.ok and any(
-            word in request.diagnostic().lower() for word in ("permission", "not found", "denied")
+        if not request.ok and (
+            _connection_rejected(request.diagnostic())
+            or (request.returncode != 255 and request.reason != "timeout")
         ):
             require(request, "reboot request")
         while deadline.remaining:
-            connection = transport.check_connection(deadline.within(5))
-            if connection.ok:
-                try:
-                    if self._boot_id(transport, deadline.within(5)) != old:
-                        binding = plan.binding
-                        if binding.probe:
-                            current = probe(
-                                binding.observation.candidate, transport, binding.probe, deadline
-                            )
-                            require_identity(current, binding.observation)
-                        return
-                except DeviceExecutionError:
-                    # A changed identity is terminal.
-                    if plan.binding.probe:
-                        raise
+            if self._reboot_observed(transport, plan, old, deadline):
+                return
             time.sleep(min(2, deadline.remaining))
         raise DeviceExecutionError("reboot timeout: same device with changed boot_id not observed")
+
+    def _reboot_observed(
+        self, transport: Transport, plan: DeploymentPlan, old: str, deadline: Deadline
+    ) -> bool:
+        connection = transport.check_connection(deadline.within(5))
+        if not connection.ok:
+            if _connection_rejected(connection.diagnostic()):
+                require(connection, "reconnect after reboot")
+            return False
+        try:
+            if self._boot_id(transport, deadline.within(5)) == old:
+                return False
+        except BootIdUnavailable:
+            return False
+
+        binding = plan.binding
+        if binding.probe:
+            current = probe(binding.observation.candidate, transport, binding.probe, deadline)
+            if current.status == "unreachable" and not _connection_rejected(current.reason or ""):
+                return False
+            require_identity(current, binding.observation)
+        return True
