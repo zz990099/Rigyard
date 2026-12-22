@@ -158,13 +158,8 @@ class TargetSpec(FrozenModel):
 
 def validate_target(target: TargetTemplate | TargetSpec) -> None:
     if target.connection_check == "external":
-        if (
-            target.transport != "ssh"
-            or target.discovery is None
-            or target.discovery.provider != "mdns"
-            or target.selection.strategy != "manual"
-        ):
-            raise ValueError("connection_check: external requires SSH, mDNS and manual selection")
+        if target.transport != "ssh" or target.selection.strategy != "manual":
+            raise ValueError("connection_check: external requires SSH and manual selection")
         if target.identity_file is not None or target.config_file is not None:
             raise ValueError("connection_check: external leaves SSH files to the local script")
     endpoint = target.serial if target.transport == "adb" else target.host

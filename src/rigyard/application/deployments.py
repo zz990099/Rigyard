@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from pathlib import Path
 from types import MappingProxyType
 
 from ..config.catalog import DefinitionCatalog
@@ -12,24 +13,37 @@ from ..deployments.models import (
     DeploymentSpec,
     DeploymentTemplate,
     PreparedDeployment,
+    PreparedTarget,
 )
-from ..deployments.planner import choose_profile, prepare
+from ..deployments.planner import choose_profile, prepare, prepare_target
 from ..deployments.templates import DeploymentRenderer
+from ..devices.models import TargetSpec
 from ..errors import ResolutionError
 from ..parameters.sources import DynamicSources
 from ..parameters.templates import TemplateContext
 from .parameters import resolve_template
-from .project import project_context
+from .project import ProjectContext, project_context
 from .requests import ResolutionRequest
+
+
+@dataclass(frozen=True)
+class DeploymentInputs:
+    project: ProjectContext
+    template: DeploymentTemplate
+    source_path: Path
+    prefix: str
+    profile: str
+    context: TemplateContext
+    run_id: str
 
 
 class PrepareDeploymentUseCase:
     def __init__(self, sources: DynamicSources | None = None) -> None:
         self.sources = dict(sources or {})
 
-    def prepare(
-        self, name: str, request: ResolutionRequest, target_name: str | None = None
-    ) -> PreparedDeployment:
+    def _inputs(
+        self, name: str, request: ResolutionRequest, target_name: str | None
+    ) -> DeploymentInputs:
         project = project_context(
             request.config_path, request.project, workspace_root=request.workspace_root
         )
@@ -52,24 +66,52 @@ class PrepareDeploymentUseCase:
         context = replace(
             context, roots=MappingProxyType({**context.roots, "DEPLOY_RUN_ID": run_id})
         )
-        selected = match.value.model_copy(
-            update={"targets": {profile: match.value.targets[profile]}}
+        return DeploymentInputs(
+            project, match.value, match.source_path, match.prefix, profile, context, run_id
         )
-        renderer = DeploymentRenderer(context, match.prefix)
+
+    def prepare_target(
+        self, name: str, request: ResolutionRequest, target_name: str | None = None
+    ) -> PreparedTarget:
+        inputs = self._inputs(name, request, target_name)
+        spec, _ = resolve_template(
+            inputs.project.config,
+            inputs.template.targets[inputs.profile],
+            request,
+            f"{inputs.prefix}.targets.{inputs.profile}",
+            TargetSpec,
+            DeploymentRenderer(inputs.context, inputs.prefix),
+            sources=self.sources,
+            environment=inputs.project.environment,
+        )
+        return prepare_target(spec, inputs.template.probing, inputs.source_path).model_copy(
+            update={"host_environment": inputs.project.environment}
+        )
+
+    def prepare(
+        self, name: str, request: ResolutionRequest, target_name: str | None = None
+    ) -> PreparedDeployment:
+        inputs = self._inputs(name, request, target_name)
+        selected = inputs.template.model_copy(
+            update={"targets": {inputs.profile: inputs.template.targets[inputs.profile]}}
+        )
+        renderer = DeploymentRenderer(inputs.context, inputs.prefix)
         spec, resolved = resolve_template(
-            project.config,
+            inputs.project.config,
             selected,
             request,
-            match.prefix,
+            inputs.prefix,
             DeploymentSpec,
             renderer,
             sources=self.sources,
-            environment=project.environment,
+            environment=inputs.project.environment,
         )
-        return prepare(name, profile, spec, match.source_path, run_id).model_copy(
+        return prepare(name, inputs.profile, spec, inputs.source_path, inputs.run_id).model_copy(
             update={
-                "host_environment": project.environment,
-                "resolution": DeploymentResolution(selected.steps, match.prefix, resolved, context)
+                "host_environment": inputs.project.environment,
+                "resolution": DeploymentResolution(
+                    selected.steps, inputs.prefix, resolved, inputs.context
+                )
                 if renderer.used
                 else None,
             }

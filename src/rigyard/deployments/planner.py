@@ -6,7 +6,7 @@ import hashlib
 from collections.abc import Callable
 from pathlib import Path
 
-from ..devices.models import ScriptSnapshot, ScriptSpec, TargetBinding
+from ..devices.models import ProbingSpec, ScriptSnapshot, ScriptSpec, TargetBinding, TargetSpec
 from ..devices.transport import validate_upload_source
 from ..errors import DeviceExecutionError, ResolutionError
 from .models import (
@@ -15,6 +15,7 @@ from .models import (
     DeploymentTemplate,
     PlannedStep,
     PreparedDeployment,
+    PreparedTarget,
 )
 from .templates import bind_steps
 
@@ -57,10 +58,7 @@ def file_hash(path: Path) -> str:
     return digest.hexdigest()
 
 
-def prepare(
-    name: str, target_name: str, spec: DeploymentSpec, source: Path, run_id: str
-) -> PreparedDeployment:
-    target = spec.targets[target_name]
+def prepare_target(target: TargetSpec, probing: ProbingSpec, source: Path) -> PreparedTarget:
     base = source.parent
     target_data = target.model_dump()
     for field in ("identity_file", "config_file"):
@@ -76,6 +74,17 @@ def prepare(
             if target.selection.script
             else None
         )
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise ResolutionError(f"cannot prepare deployment target: {exc}") from exc
+    return PreparedTarget(target=target, probing=probing, probe=probe)
+
+
+def prepare(
+    name: str, target_name: str, spec: DeploymentSpec, source: Path, run_id: str
+) -> PreparedDeployment:
+    target = prepare_target(spec.targets[target_name], spec.probing, source)
+    base = source.parent
+    try:
         steps = []
         for step in spec.steps:
             values = step.model_dump()
@@ -112,9 +121,9 @@ def prepare(
     return PreparedDeployment(
         name=name,
         target_name=target_name,
-        target=target,
-        probing=spec.probing,
-        probe=probe,
+        target=target.target,
+        probing=target.probing,
+        probe=target.probe,
         steps=tuple(steps),
         run_id=run_id,
         log_dir=str(host_path(spec.log_dir, base)),

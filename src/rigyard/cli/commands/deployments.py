@@ -14,13 +14,11 @@ from ...config.catalog import DefinitionCatalog
 from ...config.loader import load_config
 from ...deployments.planner import bind, preview
 from ...deployments.service import DeploymentService, ensure_execution_terminal
-from ...devices.assembly import discovery_service, transport_factory
+from ...devices.assembly import discovery_providers, discovery_service, transport_factory
 from ...devices.models import DiscoverySpec, TargetBinding
 from ...devices.selection import select
 from ...errors import DeviceExecutionError, SchemaValidationError
 from ...execution.process import BoundedProcessExecutor, Deadline
-from ...providers.adb.discovery import AdbDiscovery
-from ...providers.mdns.discovery import MdnsDiscovery
 from ..common import emit
 from .parameters import add_resolution_arguments, resolution_request
 
@@ -83,7 +81,7 @@ def _discover(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         except ValidationError as exc:
             raise SchemaValidationError(str(exc)) from exc
         executor = BoundedProcessExecutor()
-        provider = AdbDiscovery(executor) if args.provider == "adb-usb" else MdnsDiscovery(executor)
+        provider = discovery_providers(executor)[spec.provider]
         candidates = provider.discover(spec, Deadline.after(args.timeout_seconds + 1))
         emit(
             {"complete": True, "candidates": [c.model_dump() for c in candidates]},
@@ -91,10 +89,12 @@ def _discover(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             stream=args.output,
         )
     else:
-        prepared = PrepareDeploymentUseCase().prepare(
+        prepared = PrepareDeploymentUseCase().prepare_target(
             args.deployment, resolution_request(args, parser), args.target
         )
-        result = discovery_service().discover(prepared.target, prepared.probing, prepared.probe)
+        result = discovery_service(BoundedProcessExecutor(prepared.host_environment)).discover(
+            prepared.target, prepared.probing, prepared.probe
+        )
         emit(result.model_dump(), args.format, stream=args.output)
     return 0
 

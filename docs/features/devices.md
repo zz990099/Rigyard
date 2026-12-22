@@ -59,6 +59,8 @@ configuration. File paths are workstation paths relative to SOURCE_DIR.
 `--device` selects a script-returned identity. `--candidate` selects an endpoint under manual
 selection. The switches are mutually exclusive. Discovery in non-interactive deployment requires
 the applicable switch; a configured explicit endpoint already identifies the target.
+`device discover --deployment` prepares only the chosen target and any selection probe.
+Deployment step prompts and files are resolved by `deploy run`.
 
 ## Script protocol
 
